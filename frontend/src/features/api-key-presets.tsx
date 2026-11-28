@@ -409,56 +409,33 @@ export const ApiKeyPresetsPage: FC = () => {
                   </Select>
                 </Field>
               ) : (
-                <Field className="min-w-0">
+                <Field className="min-w-0 sm:col-span-2">
                   <FieldLabel>{t("固定端点")}</FieldLabel>
                   <div
-                    className={cn(
-                      "flex min-h-8 w-full min-w-0 gap-2 rounded-lg border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground",
-                      activeAddRoute ? "items-start" : "items-center",
-                    )}
+                    className="flex min-h-8 w-full min-w-0 flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground"
                     data-slot="preset-add-readonly-endpoint"
                     data-endpoint-base={addEndpointBaseUrl}
                     data-endpoint-path={activeAddRoute?.path ?? ""}
                   >
-                    <LockSimpleIcon
-                      size={13}
-                      className={cn("shrink-0", activeAddRoute && "mt-0.5")}
-                      aria-hidden="true"
-                    />
+                    <LockSimpleIcon size={13} className="shrink-0" aria-hidden="true" />
+                    <span
+                      className="min-w-0 break-all font-mono leading-4"
+                      title={addEndpointBaseUrl}
+                    >
+                      {addEndpointBaseUrl}
+                    </span>
                     {activeAddRoute ? (
-                      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                        <span
-                          className="min-w-0 break-all font-mono leading-4"
-                          title={addEndpointBaseUrl}
-                        >
-                          {addEndpointBaseUrl}
-                        </span>
-                        <div className="flex max-w-full flex-wrap items-center gap-1.5">
-                          <Badge
-                            variant="outline"
-                            size="sm"
-                            className="max-w-full font-mono text-[11px]"
-                          >
-                            {activeAddRoute.path}
-                          </Badge>
-                          <Badge variant="outline" size="sm">
-                            {t("只读")}
-                          </Badge>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <span
-                          className="min-w-0 flex-1 truncate font-mono"
-                          title={addEndpointBaseUrl}
-                        >
-                          {addEndpointBaseUrl}
-                        </span>
-                        <Badge variant="outline" size="sm">
-                          {t("只读")}
-                        </Badge>
-                      </>
-                    )}
+                      <Badge
+                        variant="outline"
+                        size="sm"
+                        className="max-w-full font-mono text-[11px]"
+                      >
+                        {activeAddRoute.path}
+                      </Badge>
+                    ) : null}
+                    <Badge variant="outline" size="sm">
+                      {t("只读")}
+                    </Badge>
                   </div>
                 </Field>
               )}
