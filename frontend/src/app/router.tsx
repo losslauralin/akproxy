@@ -6,6 +6,7 @@ import {
   ServicePage,
 } from "@/features/pages";
 import { HomePage } from "@/features/home";
+import { ApiKeyPresetsPage } from "@/features/api-key-presets";
 import { AppLayout } from "@/app/shell";
 import { usePresentation } from "@/presentation";
 
@@ -49,6 +50,7 @@ export const router = createHashRouter([
       { path: "kimi", element: <KimiPage /> },
       { path: "devin", element: <DevinPage /> },
       { path: "meta", element: <MetaRoute /> },
+      { path: "api-keys", element: <ApiKeyPresetsPage /> },
       { path: "openai", element: <Navigate to="/" replace /> },
       { path: "yaml", element: <Navigate to="/settings" replace /> },
     ],

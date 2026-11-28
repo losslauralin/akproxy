@@ -69,6 +69,13 @@ export function DeleteAccount(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * DeletePreset removes one preset card managed by the API key page.
+ */
+export function DeletePreset(presetID: string): $CancellablePromise<void> {
+    return $Call.ByID(1258145785, presetID);
+}
+
+/**
  * DownloadPendingUpdate downloads the release found by a find-only automatic
  * check, after the user picks 立即下载 in the new-release dialog.
  */
@@ -105,6 +112,34 @@ export function Login(provider: string): $CancellablePromise<void> {
 }
 
 /**
+ * PresetCards lists the presets managed by the API key page.
+ */
+export function PresetCards(): $CancellablePromise<desktop$0.PresetCard[] | null> {
+    return $Call.ByID(1586386949);
+}
+
+/**
+ * PresetCatalog lists the 33 built-in API key presets for the picker.
+ */
+export function PresetCatalog(): $CancellablePromise<desktop$0.PresetInfo[] | null> {
+    return $Call.ByID(2814102125);
+}
+
+/**
+ * PresetModels returns the built-in initial model list for a preset variant.
+ */
+export function PresetModels(presetID: string, variantID: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1122367488, presetID, variantID);
+}
+
+/**
+ * ProbePresetModels fetches models online with a key before saving a preset.
+ */
+export function ProbePresetModels(presetID: string, variantID: string, apiKey: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1346114796, presetID, variantID, apiKey);
+}
+
+/**
  * ProviderKeys returns API keys for codex, grok, claude, or gemini.
  */
 export function ProviderKeys(provider: string): $CancellablePromise<desktop$0.KeyDraft[] | null> {
@@ -119,6 +154,13 @@ export function ReauthorizeAccount(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * RefreshPresetModels refreshes and saves a preset card's model list online.
+ */
+export function RefreshPresetModels(presetID: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1126927241, presetID);
+}
+
+/**
  * Restart stops the service and starts the saved config.
  */
 export function Restart(): $CancellablePromise<void> {
@@ -130,6 +172,13 @@ export function Restart(): $CancellablePromise<void> {
  */
 export function SaveKimi(drafts: desktop$0.OpenAIDraft[] | null): $CancellablePromise<void> {
     return $Call.ByID(1631049426, drafts);
+}
+
+/**
+ * SavePreset writes one preset card to config.yaml.
+ */
+export function SavePreset(card: desktop$0.PresetCard): $CancellablePromise<void> {
+    return $Call.ByID(1991662783, card);
 }
 
 /**
@@ -172,6 +221,13 @@ export function SetCLIEnabled(enabled: boolean): $CancellablePromise<desktop$0.C
  */
 export function SetPresentation(language: string, dark: boolean): $CancellablePromise<void> {
     return $Call.ByID(1410094571, language, dark);
+}
+
+/**
+ * SetPresetVariant switches a saved preset card to another fixed variant.
+ */
+export function SetPresetVariant(presetID: string, variantID: string): $CancellablePromise<desktop$0.PresetCard> {
+    return $Call.ByID(3474192093, presetID, variantID);
 }
 
 /**

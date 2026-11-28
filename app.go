@@ -258,3 +258,67 @@ func (a *App) HomeModels() ([]string, error) {
 	}
 	return a.desktop.HomeModels()
 }
+
+// PresetCatalog lists the 33 built-in API key presets for the picker.
+func (a *App) PresetCatalog() ([]desktop.PresetInfo, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.desktop.PresetCatalog(), nil
+}
+
+// PresetCards lists the presets managed by the API key page.
+func (a *App) PresetCards() ([]desktop.PresetCard, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.desktop.PresetCards()
+}
+
+// PresetModels returns the built-in initial model list for a preset variant.
+func (a *App) PresetModels(presetID, variantID string) ([]string, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.desktop.PresetModels(presetID, variantID)
+}
+
+// ProbePresetModels fetches models online with a key before saving a preset.
+func (a *App) ProbePresetModels(presetID, variantID, apiKey string) ([]string, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.desktop.ProbePresetModels(presetID, variantID, apiKey)
+}
+
+// SavePreset writes one preset card to config.yaml.
+func (a *App) SavePreset(card desktop.PresetCard) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	return a.desktop.SavePreset(card)
+}
+
+// SetPresetVariant switches a saved preset card to another fixed variant.
+func (a *App) SetPresetVariant(presetID, variantID string) (desktop.PresetCard, error) {
+	if err := a.ready(); err != nil {
+		return desktop.PresetCard{}, err
+	}
+	return a.desktop.SetPresetVariant(presetID, variantID)
+}
+
+// DeletePreset removes one preset card managed by the API key page.
+func (a *App) DeletePreset(presetID string) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	return a.desktop.DeletePreset(presetID)
+}
+
+// RefreshPresetModels refreshes and saves a preset card's model list online.
+func (a *App) RefreshPresetModels(presetID string) ([]string, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.desktop.RefreshPresetModels(presetID)
+}

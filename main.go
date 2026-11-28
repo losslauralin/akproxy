@@ -33,9 +33,7 @@ func main() {
 		log.Fatal(err)
 	}
 	prefs := scheduler.Status().Prefs
-	menu, about := aboutToSettingsMenu(app, prefs.Language == "en")
-	service.aboutMenu = about
-	app.Menu.Set(menu)
+	service.aboutMenu = installMenu(app, prefs.Language == "en")
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:                  "main",
 		Title:                 "akproxy",
@@ -74,30 +72,4 @@ func main() {
 
 func darkForTheme(theme string, systemDark bool) bool {
 	return theme == "dark" || theme == "system" && systemDark
-}
-
-// aboutToSettingsMenu routes About to the in-app tab.
-func aboutToSettingsMenu(app *application.App, english bool) (*application.Menu, *application.MenuItem) {
-	menu := application.NewMenu()
-	appMenu := menu.AddSubmenu("akproxy")
-	label := "关于 akproxy"
-	if english {
-		label = "About akproxy"
-	}
-	about := appMenu.Add(label)
-	about.OnClick(func(*application.Context) {
-		app.Event.Emit("app:about")
-	})
-	appMenu.AddSeparator()
-	appMenu.AddRole(application.ServicesMenu)
-	appMenu.AddSeparator()
-	appMenu.AddRole(application.Hide)
-	appMenu.AddRole(application.HideOthers)
-	appMenu.AddRole(application.UnHide)
-	appMenu.AddSeparator()
-	appMenu.AddRole(application.Quit)
-	menu.AddRole(application.EditMenu)
-	menu.AddRole(application.WindowMenu)
-	menu.AddRole(application.HelpMenu)
-	return menu, about
 }

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"akproxy/internal/presets"
+
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
@@ -26,6 +28,10 @@ type Runtime struct {
 	coreAuth  *coreauth.Manager
 	bound     Listen
 	runError  string
+
+	// presetClient asks a vendor for its model list; the zero value uses the
+	// default transport and timeout.
+	presetClient presets.Client
 
 	loginMu     sync.Mutex
 	loginCancel context.CancelFunc

@@ -15,7 +15,7 @@
 
 表单保存：读入当前文件，只改当前页负责的字段，再写回并保留文件里已有的其余内容和注释。账号目录永远写回 `auths/`。没有客户端密钥的保存不写文件。
 
-没有自定义 OpenAI 页。配置文件里的 OpenAI 兼容项没有表单。Codex、Grok、Claude、Gemini 的原生 API key 也没有表单。保存其他页面时这些内容必须留在文件里。
+没有自由填写自定义 OpenAI URL 的表单页。Codex、Grok、Claude、Gemini、Kimi、Devin、Meta 7 个浏览器登录页没有原生 API key 表单。「API key」预设页仅管理由本页创建的预设条目（`openai-compatibility` 固定使用 `akproxy-preset:<id>` 名称前缀，原生分区通过 `presets.json` 归属索引隔离，详见 `api-key-presets-storage.md`）。用户手写在配置文件里的 OpenAI 兼容项和原生 API key 必须留在文件里，保存任何页面时均不得修改或删除。
 
 ## 备选
 

@@ -1,8 +1,13 @@
 import * as app from "../../bindings/akproxy/app";
 import type {
   AppPrefs as WireAppPrefs,
+  PresetCard as WirePresetCard,
+  PresetInfo as WirePresetInfo,
+  PresetRouteInfo as WirePresetRouteInfo,
+  PresetVariantInfo as WirePresetVariantInfo,
   ServiceSettings as WireServiceSettings,
 } from "../../bindings/akproxy/internal/desktop/models";
+import type { Line as WireLine } from "../../bindings/akproxy/internal/presets/models";
 import type { BuildInfo as WireBuildInfo, UpdatePrefsStatus as WireUpdatePrefsStatus } from "../../bindings/akproxy/models";
 import { currentLocale, localizeErrorMessage, type Locale } from "@/lib/i18n";
 
@@ -10,6 +15,34 @@ export type AppPrefs = WireAppPrefs;
 
 export type UpdatePrefsStatus = WireUpdatePrefsStatus;
 export type BuildInfo = WireBuildInfo;
+
+export type PresetLine = "/chat/completions" | "/responses" | "/messages";
+
+export type PresetRouteInfo = {
+  partition: "openai-compatibility" | "claude-api-key";
+  baseUrl: string;
+  lines: PresetLine[];
+};
+
+export type PresetVariantInfo = WirePresetVariantInfo;
+
+export type PresetInfo = {
+  presetId: string;
+  name: string;
+  group: "subscription" | "metered";
+  partition: "openai-compatibility" | "claude-api-key";
+  variants: PresetVariantInfo[];
+  extraRoutes: PresetRouteInfo[];
+};
+
+export type PresetCard = {
+  presetId: string;
+  variantId: string;
+  baseUrl: string;
+  apiKeys: string[];
+  models: string[];
+  modelLines?: Record<string, PresetLine[]>;
+};
 
 export type ServiceSettings = {
   listenMode: "local" | "all" | "custom";
@@ -110,7 +143,80 @@ export const api = {
   setCLIEnabled: (enabled: boolean) => app.SetCLIEnabled(enabled),
   setPresentation: (language: "zh-CN" | "en", dark: boolean) => app.SetPresentation(language, dark),
   downloadPendingUpdate: () => app.DownloadPendingUpdate(),
+  presetCatalog: async (): Promise<PresetInfo[]> =>
+    ((await app.PresetCatalog()) ?? []).map(normalizePresetInfo),
+  presetCards: async (): Promise<PresetCard[]> =>
+    ((await app.PresetCards()) ?? []).map(normalizePresetCard),
+  presetModels: async (presetId: string, variantId: string): Promise<string[]> =>
+    (await app.PresetModels(presetId, variantId)) ?? [],
+  probePresetModels: async (presetId: string, variantId: string, apiKey: string): Promise<string[]> =>
+    (await app.ProbePresetModels(presetId, variantId, apiKey)) ?? [],
+  savePreset: (card: PresetCard) =>
+    app.SavePreset({
+      presetId: card.presetId,
+      variantId: card.variantId,
+      baseUrl: card.baseUrl,
+      apiKeys: card.apiKeys,
+      models: card.models,
+      modelLines: card.modelLines as WirePresetCard["modelLines"],
+    }),
+  setPresetVariant: async (presetId: string, variantId: string): Promise<PresetCard> =>
+    normalizePresetCard(await app.SetPresetVariant(presetId, variantId)),
+  deletePreset: (presetId: string) => app.DeletePreset(presetId),
+  refreshPresetModels: async (presetId: string): Promise<string[]> =>
+    (await app.RefreshPresetModels(presetId)) ?? [],
 };
+
+function isPresetLine(value: string): value is PresetLine {
+  return value === "/chat/completions" || value === "/responses" || value === "/messages";
+}
+
+function normalizeLines(lines?: (WireLine | string)[] | null): PresetLine[] {
+  return (lines ?? []).filter((line): line is PresetLine => isPresetLine(String(line)));
+}
+
+function normalizeExtraRoute(route: WirePresetRouteInfo): PresetRouteInfo {
+  return {
+    partition: route.partition === "claude-api-key" ? "claude-api-key" : "openai-compatibility",
+    baseUrl: route.baseUrl ?? "",
+    lines: normalizeLines(route.lines),
+  };
+}
+
+function normalizePresetInfo(item: WirePresetInfo): PresetInfo {
+  return {
+    presetId: item.presetId,
+    name: item.name,
+    group: item.group === "metered" ? "metered" : "subscription",
+    partition: item.partition === "claude-api-key" ? "claude-api-key" : "openai-compatibility",
+    variants: item.variants ?? [],
+    extraRoutes: (item.extraRoutes ?? []).map(normalizeExtraRoute),
+  };
+}
+
+function normalizePresetCard(card: WirePresetCard): PresetCard {
+  let modelLines: Record<string, PresetLine[]> | undefined;
+  if (card.modelLines) {
+    const table: Record<string, PresetLine[]> = {};
+    for (const [modelId, lines] of Object.entries(card.modelLines)) {
+      const cleaned = normalizeLines(lines);
+      if (cleaned.length > 0) {
+        table[modelId] = cleaned;
+      }
+    }
+    if (Object.keys(table).length > 0) {
+      modelLines = table;
+    }
+  }
+  return {
+    presetId: card.presetId,
+    variantId: card.variantId ?? "",
+    baseUrl: card.baseUrl ?? "",
+    apiKeys: card.apiKeys ?? [],
+    models: card.models ?? [],
+    modelLines,
+  };
+}
 
 function normalizeService(input: WireServiceSettings): ServiceSettings {
   return {

@@ -1,5 +1,5 @@
 import { providerPages } from "@/lib/providers";
-import { HardDrivesIcon, HouseIcon, PlayIcon, StopIcon } from "@phosphor-icons/react";
+import { HardDrivesIcon, HouseIcon, KeyIcon, PlayIcon, StopIcon } from "@phosphor-icons/react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FC, useEffect } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router";
@@ -16,6 +16,10 @@ const HomeIcon: FC<{ size?: number }> = ({ size }) => (
   <HouseIcon size={size} weight="duotone" />
 );
 
+const ApiKeyIcon: FC<{ size?: number }> = ({ size }) => (
+  <KeyIcon size={size} weight="duotone" />
+);
+
 const SettingsIcon: FC<{ size?: number }> = ({ size }) => (
   <HardDrivesIcon size={size} weight="duotone" />
 );
@@ -23,6 +27,7 @@ const SettingsIcon: FC<{ size?: number }> = ({ size }) => (
 const mainPages = [
   { to: "/", label: "首页", icon: HomeIcon },
   ...providerPages,
+  { to: "/api-keys", label: "API key", icon: ApiKeyIcon },
 ];
 
 const settingsPage = { to: "/settings", label: "设置", icon: SettingsIcon };

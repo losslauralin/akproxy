@@ -13,7 +13,12 @@ Out of scope until explicitly specified: anything not yet accepted in a PRD.
 - **ADR**: an architecture decision record under `docs/adr/` capturing one material technical choice, alternatives, and consequences.
 - **Spec**: this file — the single source of truth for shared terminology, observable contracts, and system-wide invariants.
 - **服务**: 本应用启动的 HTTP 代理进程内服务。
-- **上游**: Codex、Grok、Claude、Gemini、Kimi、Devin、Meta。
+- **上游**: Codex、Grok、Claude、Gemini、Kimi、Devin、Meta（浏览器登录上游），以及「API key」页收录的 34 项预设上游。
+- **API key 预设**: 应用内置的 34 项直连与订阅套餐厂商配置模板（含固定只读端点、可选区域/套餐变体与默认模型目录），用于通过 API key 接入上游。
+- **线路**: 上游服务一个模型所用的单一线上协议端点，取 `/chat/completions`、`/responses`、`/messages` 三者之一；上游自己的模型列表用 `supported_endpoints` 说明每个模型服务哪几条。
+- **线路表**: 模型 ID 到它所服务线路集合的映射。预设可自带内置线路表，在线刷新会更新它并存进 `presets.json`。
+- **多分区预设**: 同一厂商在不同 base URL 上服务不同线路的预设（当前仅 `command-code`）。它同时写入 `openai-compatibility` 与 `claude-api-key`，两侧模型集合按线路互不重叠。
+- **预设归属隔离**: 「API key」页仅管理本页创建的条目（`openai-compatibility` 固定使用 `akproxy-preset:<id>` 名称前缀，无 `name` 字段的原生分区通过 `presets.json` 归属索引记录（索引含分区、已选变体与所辖 `api-key`）），绝不修改或删除用户手写在 `config.yaml` 中的条目。
 - **客户端密钥**: 调用本服务的调用方凭证。它不是上游账号的密钥。
 - **监听配置**: host、端口和 TLS。
 - **已绑定的监听**: 当前这次成功启动实际在听的 host、端口和 TLS。
@@ -42,11 +47,12 @@ Out of scope until explicitly specified: anything not yet accepted in a PRD.
 - 「接入」展示当前绑定地址、可选择的客户端密钥、一份不含 `export` 的 .env（`OPENAI_API_KEY` 和 `OPENAI_BASE_URL`），以及一张可切换 SDK 的示例卡片。默认选第一把密钥；所选密钥失效时回退到首项。固定窗口内，地址卡片比密钥卡片窄，显示时能看完整把生成的客户端密钥。「接入」的密钥卡片、.env 和 SDK 示例默认用八个圆点遮挡；密钥卡片标题区的显示/隐藏按钮统一控制这三处可见值，切换所选密钥后重新遮挡。「测试」展示 models、chat completions、responses 三个 curl 示例。复制内容是纯文本；其中包含密钥的内容使用当前所选的真实客户端密钥。模型读取失败时使用明确的模型占位符，不自动启动服务。命令展示按 shell 语法高亮。详见 `docs/prd/home.md`。
 - 主窗口固定为 1120×760，不支持拖动调整大小、最大化或进入全屏；仍可移动、最小化和关闭。
 
-- 侧边栏依次为「首页」、Codex、Grok、Claude、Gemini、Kimi、Devin、Meta。「设置」固定在侧边栏底部，不随上面的导航滚动。没有原始配置编辑页，也没有自定义 OpenAI 页。
+- 侧边栏依次为「首页」、Codex、Grok、Claude、Gemini、Kimi、Devin、Meta、「API key」。「设置」固定在侧边栏底部，不随上面的导航滚动。没有原始配置编辑页，也没有自定义 OpenAI URL 表单页。
 - 导航栏左侧是 akproxy。右侧用圆点表示服务是否在运行，并只有一个服务控制。未运行时为「启动」；运行中且已写入监听等于已绑定监听时为「停止」；运行中且二者不同时为「重启」，下一行写明当前地址和重启后将使用的地址。启动或重启失败后服务停止，该行显示失败原因。启动成功后提示服务已启动，并说明可以到首页看接入方式；人已经在首页，或首页还没有接入命令时，也同样提示。停止和重启成功不出现这条提示。
 - 设置在可以写入时立即写入。没有保存按钮，也没有未保存离开拦截。启动、停止和重启只使用已经写入的配置。
 - 成功写入的配置至少包含一把客户端密钥，且账号目录是应用自己的账号目录。违反任一条的写入不改文件，也不改变正在运行的服务。
-- 写入不得删除该页不编辑的已有配置。Codex、Grok、Claude、Gemini、Kimi、Devin、Meta 没有上游 API key 表单。配置文件里的 OpenAI 兼容项没有编辑页，保存其他页面时不得删除它们。
+- 写入不得删除该页不编辑的已有配置。Codex、Grok、Claude、Gemini、Kimi、Devin、Meta 7 个浏览器登录页没有上游 API key 表单。「API key」预设页只管理由本页创建的预设条目（`openai-compatibility` 使用 `akproxy-preset:<id>` 名称前缀，原生分区通过 `presets.json` 归属索引记录），绝不展示、修改或删除用户手写在 `config.yaml` 中的 `openai-compatibility` 或原生 key 条目；保存其他页面时也不得删除它们。
+- 「API key」页用一个页面收纳 34 项预设上游（21 项订阅/套餐型、13 项按量厂商），顶部提供可搜索厂商选择器与 key 输入，下方以一厂商一卡片管理多把 key、只读固定端点（有变体时提供预设内区域/套餐切换）、内置快照自动填入的模型清单、一键在线刷新及手动增删模型 ID（无别名映射表单，写入时 `alias` 默认等于 `name`）。每家预设只写入一个最匹配分区（有 OpenAI 兼容端点的写入 `openai-compatibility`，无 OpenAI 兼容端点的写入对应原生分区如 `claude-api-key`）；同一厂商在不同 base URL 上服务不同线路的预设（`command-code`）同时写入两个分区，两个分区的模型集合按线路互不重叠。所有操作立即写入 `config.yaml` 并在服务运行时热重载生效。详见 `docs/prd/api-key-presets.md`、`docs/adr/api-key-presets-storage.md` 和 `docs/adr/api-key-presets-model-catalog.md`。
 - 监听配置只在启动或重启成功后成为已绑定监听。其他已写入配置在服务运行中热重载。
 - 浏览器登录写入应用自己的账号目录。界面不展示令牌。登录或重新授权成功后，主窗口会显示并成为当前窗口，包括它被最小化或挡在其他窗口后面的情况；这次成功会刷新对应页面的账号列表和额度。失败或取消不改变窗口层级。详见 `docs/prd/local-proxy.md` 和 `docs/adr/login-success-window.md`。
 - Meta 登录和重新授权先在应用弹窗显示验证码并自动复制；弹窗保留手动复制及用户主动打开系统浏览器的链接。取消或失败不保存账号；成功后沿用其他上游的账号和窗口行为。详见 `docs/prd/meta-oauth.md`。
@@ -63,6 +69,11 @@ Out of scope until explicitly specified: anything not yet accepted in a PRD.
 - `akproxy model` 用配置里的代理地址和第一把客户端密钥读取模型列表，并用 gum choose 的默认样式让用户选一个。确认后写入数据目录 `cli.json` 的 `model.id`。取消或失败不改已有选择，也不启动代理。`akproxy claude`、`codex`、`opencode`、`pi` 在没有模型 id 时失败并提示先运行 `akproxy model`。没有应用配置时提示先打开 akproxy。这四条命令用所选模型和第一把客户端密钥启动对应程序，参数原样往后传，不改用户原来的配置，也不在找不到程序时自动安装。详见 `docs/adr/cli-launch-env.md` 和 `docs/adr/cli-model-picker.md`。
 
 ## System-wide constraints
+
+### 平台界面差异
+
+- 应用菜单是 macOS 专属的全局菜单，含「关于」、Edit、Window、Help 与系统角色项；其它平台不设置应用菜单，窗口内不出现原生菜单栏，内容从窗口顶边开始。
+- 不设置应用菜单的平台，「关于」入口是设置页最后一个标签。文本编辑快捷键由 WebView 自带，不依赖菜单。详见 `docs/adr/platform-menu.md`。
 
 ### 应用更新
 
@@ -84,7 +95,7 @@ Out of scope until explicitly specified: anything not yet accepted in a PRD.
 - Repository agent entrypoint is root `AGENTS.md` (`CLAUDE.md` is a symlink to it).
 - Feature development workflow skill lives at `.agents/skills/feature-dev/` (also linked from `.claude/skills/`).
 - Commit attempts should re-check the working tree against this specification and relevant PRDs/ADRs before landing.
-- 配置与账号的事实来源、进程内 SDK，以及监听重启和热重载的分界，分别见 `docs/adr/config-file-source-of-truth.md`、`docs/adr/embed-go-sdk.md` 和 `docs/adr/listen-restart.md`。
+- 配置与账号的事实来源、进程内 SDK，以及监听重启和热重载的分界，分别见 `docs/adr/config-file-source-of-truth.md`、`docs/adr/embed-go-sdk.md` 和 `docs/adr/listen-restart.md`。API key 预设上游的分区归属隔离与内置模型目录策略见 `docs/adr/api-key-presets-storage.md` 和 `docs/adr/api-key-presets-model-catalog.md`。
 - 窗口渲染使用 React 和 coss ui，见 `docs/adr/coss-renderer.md`。首页命令高亮见 `docs/adr/home-command-highlight.md`。已有凭据但未运行时的首页空状态见 `docs/adr/home-stopped-empty.md`。
 
 ## Current implementation status
@@ -92,3 +103,4 @@ Out of scope until explicitly specified: anything not yet accepted in a PRD.
 - Documentation harness directories and agent workflow files were installed by `hnm init`.
 - 本地代理的产品契约和上述架构决定已经写入文档。
 - 窗口、配置读写和内嵌服务的代码已经按该契约实现。`go test ./internal/desktop/` 覆盖配置不变量；渲染层可以由 `pnpm --dir frontend run build` 构建。
+- 「API key」预设的 Go 侧数据、写入层与前端页面均已实现：`internal/presets` 持有 34 项预设注册表、内置 models.dev 快照（`catalog.json.gz`）、多线路预设的模型线路表（`endpoints.json.gz`）与在线刷新客户端，`internal/desktop/preset_store.go` 与 `preset_runtime.go` 负责 `config.yaml` 写入与 `presets.json`（归属索引 + 刷新得到的线路表），前端侧边栏第 9 项「API key」页提供 34 项预设选择、一厂商一卡片管理与多线路切换及按线模型过滤。

@@ -1,4 +1,4 @@
-import { PlayIcon } from "@phosphor-icons/react";
+import { KeyIcon, PlayIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Clipboard } from "@wailsio/runtime";
 import { motion } from "motion/react";
@@ -185,6 +185,9 @@ export const HomePage: FC = () => {
             <Icon size={32} /><span className="text-sm font-medium">{label}</span>
           </Card>
         ))}
+        <Card render={<Link to="/api-keys" />} className="items-center gap-3 p-4 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+          <KeyIcon size={32} weight="duotone" /><span className="text-sm font-medium">{t("API key")}</span>
+        </Card>
       </div>
     </motion.section>;
   }
