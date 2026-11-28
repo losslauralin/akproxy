@@ -45,7 +45,7 @@ Out of scope until explicitly specified: anything not yet accepted in a PRD.
 
 - 默认入口为 `/` 首页。无上游登录账号或非空上游 API key 时展示 provider 导航卡片。已有上游凭据但服务未运行时，内容区只有居中空状态：播放图标、标题「启动服务」、一句只提示去右上角启动的描述，以及描述旁指向窗口右上角的手绘箭头。箭头不在文字里。没有分段。服务运行且存在任意上游凭据时，用分段切换「接入」和「测试」，默认是「接入」。客户端密钥不算上游凭据。
 - 「接入」展示当前绑定地址、可选择的客户端密钥、一份不含 `export` 的 .env（`OPENAI_API_KEY` 和 `OPENAI_BASE_URL`），以及一张可切换 SDK 的示例卡片。默认选第一把密钥；所选密钥失效时回退到首项。固定窗口内，地址卡片比密钥卡片窄，显示时能看完整把生成的客户端密钥。「接入」的密钥卡片、.env 和 SDK 示例默认用八个圆点遮挡；密钥卡片标题区的显示/隐藏按钮统一控制这三处可见值，切换所选密钥后重新遮挡。「测试」展示 models、chat completions、responses 三个 curl 示例。复制内容是纯文本；其中包含密钥的内容使用当前所选的真实客户端密钥。模型读取失败时使用明确的模型占位符，不自动启动服务。命令展示按 shell 语法高亮。详见 `docs/prd/home.md`。
-- 主窗口固定为 1120×760，不支持拖动调整大小、最大化或进入全屏；仍可移动、最小化和关闭。
+- 主窗口固定为 1120×760，不支持拖动调整大小、最大化或进入全屏；仍可移动、最小化和关闭。在托盘可用的 Linux 会话里，最小化和关闭都只是把窗口收进系统托盘，进程与服务继续运行；其它平台关闭即退出。详见 `docs/prd/tray.md` 和 `docs/adr/tray-hide-to-system-tray.md`。
 
 - 侧边栏依次为「首页」、Codex、Grok、Claude、Gemini、Kimi、Devin、Meta、「API key」。「设置」固定在侧边栏底部，不随上面的导航滚动。没有原始配置编辑页，也没有自定义 OpenAI URL 表单页。
 - 导航栏左侧是 akproxy。右侧用圆点表示服务是否在运行，并只有一个服务控制。未运行时为「启动」；运行中且已写入监听等于已绑定监听时为「停止」；运行中且二者不同时为「重启」，下一行写明当前地址和重启后将使用的地址。启动或重启失败后服务停止，该行显示失败原因。启动成功后提示服务已启动，并说明可以到首页看接入方式；人已经在首页，或首页还没有接入命令时，也同样提示。停止和重启成功不出现这条提示。
@@ -72,6 +72,7 @@ Out of scope until explicitly specified: anything not yet accepted in a PRD.
 
 ### 平台界面差异
 
+- 系统托盘只在 Linux 出现，且只在会话的 D-Bus 总线上有 `org.kde.StatusNotifierWatcher` 时创建。托盘图标带两项菜单：「显示主窗口」把窗口显示、解除最小化并聚焦，「退出 akproxy」走正常关闭流程（服务停止、监听端口释放）。托盘菜单的文案跟随界面语言。没有托盘宿主时不创建托盘，关闭窗口仍然是退出。托盘只管窗口的显示与退出，不提供启动或停止服务。详见 `docs/prd/tray.md` 和 `docs/adr/tray-hide-to-system-tray.md`。
 - 应用菜单是 macOS 专属的全局菜单，含「关于」、Edit、Window、Help 与系统角色项；其它平台不设置应用菜单，窗口内不出现原生菜单栏，内容从窗口顶边开始。
 - 不设置应用菜单的平台，「关于」入口是设置页最后一个标签。文本编辑快捷键由 WebView 自带，不依赖菜单。详见 `docs/adr/platform-menu.md`。
 
@@ -103,4 +104,5 @@ Out of scope until explicitly specified: anything not yet accepted in a PRD.
 - Documentation harness directories and agent workflow files were installed by `hnm init`.
 - 本地代理的产品契约和上述架构决定已经写入文档。
 - 窗口、配置读写和内嵌服务的代码已经按该契约实现。`go test ./internal/desktop/` 覆盖配置不变量；渲染层可以由 `pnpm --dir frontend run build` 构建。
+- Linux 桌面壳已实现系统托盘与「最小化/关闭收进托盘」：`tray.go` 用 D-Bus 探测托盘宿主，创建托盘图标与两项菜单，注册取消 GTK 关闭与最小化事件的钩子，其余平台按 `runtime.GOOS` 维持关闭即退出。托盘图标以单帧 128×128（65,536 字节 ARGB）的 `IconPixmap` 发布，缩放交给宿主面板。
 - 「API key」预设的 Go 侧数据、写入层与前端页面均已实现：`internal/presets` 持有 34 项预设注册表、内置 models.dev 快照（`catalog.json.gz`）、多线路预设的模型线路表（`endpoints.json.gz`）与在线刷新客户端，`internal/desktop/preset_store.go` 与 `preset_runtime.go` 负责 `config.yaml` 写入与 `presets.json`（归属索引 + 刷新得到的线路表），前端侧边栏第 9 项「API key」页提供 34 项预设选择、一厂商一卡片管理与多线路切换及按线模型过滤。

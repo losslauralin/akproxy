@@ -14,6 +14,7 @@ type App struct {
 	ctx       context.Context
 	desktop   *desktop.Runtime
 	aboutMenu *application.MenuItem
+	tray      *trayMenu
 }
 
 // NewApp creates the application before the window starts.
@@ -81,6 +82,7 @@ func (a *App) SetPresentation(language string, dark bool) error {
 	if language != "zh-CN" && language != "en" {
 		return fmt.Errorf("界面语言无效")
 	}
+	a.tray.setLanguage(language == "en")
 	if a.aboutMenu != nil {
 		label := "关于 akproxy"
 		if language == "en" {

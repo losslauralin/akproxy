@@ -8,7 +8,7 @@
 
 - 保持本地代理 PRD 中的导航、配置、登录、额度及启动/停止行为。
 - 保持应用名称、配置和账号路径以及 macOS bundle identifier，不迁移或重置已有数据。
-- 关闭主窗口即退出应用并停止代理，不因额外窗口而留存代理进程。
+- 关闭主窗口即退出应用并停止代理，不因额外窗口而留存代理进程。Linux 上托盘可用时，关闭与最小化改为把窗口收进托盘，见 `docs/prd/tray.md`。
 - 前端依然使用 pnpm、React 和 coss UI。构建与开发统一使用固定版本的 Wails v3 CLI。
 - 原有 tag 触发 macOS DMG artifact 工作流随迁移更新；这次不创建 GitHub Release。
 

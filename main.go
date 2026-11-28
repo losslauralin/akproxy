@@ -46,7 +46,14 @@ func main() {
 		BackgroundColour:      windowBackground(darkForTheme(prefs.Theme, app.Env.IsDarkMode())),
 		URL:                   "/",
 	})
-	window.OnWindowEvent(events.Common.WindowClosing, func(_ *application.WindowEvent) { app.Quit() })
+	// On Linux with a tray host, closing or minimising the window hides it and
+	// the proxy keeps running; quitting moves to the tray menu. Everywhere else
+	// the window closing still ends the process.
+	tray, hideToTray := installTrayLifecycle(app, window, prefs.Language == "en")
+	service.tray = tray
+	if !hideToTray {
+		window.OnWindowEvent(events.Common.WindowClosing, func(_ *application.WindowEvent) { app.Quit() })
+	}
 	app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(_ *application.ApplicationEvent) {
 		window.SetBackgroundColour(windowBackground(darkForTheme(scheduler.Status().Prefs.Theme, app.Env.IsDarkMode())))
 	})
