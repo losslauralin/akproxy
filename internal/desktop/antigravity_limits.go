@@ -75,7 +75,7 @@ func antigravityAccessToken(metadata map[string]any) string {
 func readAntigravityQuota(ctx context.Context, token, projectID string) (AccountUsage, int, error) {
 	// 摘要按项目报 Gemini 池（含每周窗口）。akproxy 保存的登录里没有项目号，先用 loadCodeAssist 取一次。
 	if projectID == "" {
-		assist := antigravityPost(ctx, "/v1internal:loadCodeAssist", token, "agy", map[string]any{})
+		assist := antigravityPost(ctx, "/v1internal:loadCodeAssist", token, map[string]any{})
 		if assist.status == http.StatusUnauthorized || assist.status == http.StatusForbidden {
 			return AccountUsage{}, assist.status, fmt.Errorf("额度接口返回 %d", assist.status)
 		}
@@ -87,14 +87,13 @@ func readAntigravityQuota(ctx context.Context, token, projectID string) (Account
 	if projectID != "" {
 		summaryBody["project"] = projectID
 	}
-	summary := antigravityPost(ctx, "/v1internal:retrieveUserQuotaSummary", token, "antigravity", summaryBody)
+	summary := antigravityPost(ctx, "/v1internal:retrieveUserQuotaSummary", token, summaryBody)
 	if summary.status == http.StatusUnauthorized || summary.status == http.StatusForbidden {
 		return AccountUsage{}, summary.status, fmt.Errorf("额度接口返回 %d", summary.status)
 	}
 	if summary.status >= 200 && summary.status < 300 {
 		windows, ok := parseAntigravityQuotaSummary(summary.body)
 		if ok {
-			windows = supplementAntigravityPools(ctx, token, windows)
 			return AccountUsage{Windows: windows, Plan: fetchAntigravityPlan(ctx, token)}, summary.status, nil
 		}
 	} else if summary.status != http.StatusNotFound && summary.status != http.StatusNotImplemented {
@@ -102,7 +101,7 @@ func readAntigravityQuota(ctx context.Context, token, projectID string) (Account
 		return AccountUsage{}, 0, fmt.Errorf("额度暂时读不到")
 	}
 
-	models := antigravityPost(ctx, "/v1internal:fetchAvailableModels", token, "antigravity", map[string]any{})
+	models := antigravityPost(ctx, "/v1internal:fetchAvailableModels", token, map[string]any{})
 	if models.status == http.StatusUnauthorized || models.status == http.StatusForbidden {
 		return AccountUsage{}, models.status, fmt.Errorf("额度接口返回 %d", models.status)
 	}
@@ -112,7 +111,7 @@ func readAntigravityQuota(ctx context.Context, token, projectID string) (Account
 		}
 	}
 
-	assist := antigravityPost(ctx, "/v1internal:loadCodeAssist", token, "agy", map[string]any{})
+	assist := antigravityPost(ctx, "/v1internal:loadCodeAssist", token, map[string]any{})
 	if assist.status == http.StatusUnauthorized || assist.status == http.StatusForbidden {
 		return AccountUsage{}, assist.status, fmt.Errorf("额度接口返回 %d", assist.status)
 	}
@@ -127,12 +126,12 @@ func readAntigravityQuota(ctx context.Context, token, projectID string) (Account
 	if projectID != "" {
 		body["project"] = projectID
 	}
-	quota := antigravityPost(ctx, "/v1internal:retrieveUserQuota", token, "agy", body)
+	quota := antigravityPost(ctx, "/v1internal:retrieveUserQuota", token, body)
 	if quota.status == http.StatusUnauthorized || quota.status == http.StatusForbidden {
 		return AccountUsage{}, quota.status, fmt.Errorf("额度接口返回 %d", quota.status)
 	}
 	if (quota.status < 200 || quota.status >= 300) && projectID != "" {
-		quota = antigravityPost(ctx, "/v1internal:retrieveUserQuota", token, "agy", map[string]any{})
+		quota = antigravityPost(ctx, "/v1internal:retrieveUserQuota", token, map[string]any{})
 		if quota.status == http.StatusUnauthorized || quota.status == http.StatusForbidden {
 			return AccountUsage{}, quota.status, fmt.Errorf("额度接口返回 %d", quota.status)
 		}
@@ -148,36 +147,8 @@ func readAntigravityQuota(ctx context.Context, token, projectID string) (Account
 	return AccountUsage{Plan: plan}, 0, fmt.Errorf("额度响应里没有可用的窗口")
 }
 
-// 摘要按池只报它有的桶，实测账号只返回 3p 桶。缺的 5 小时窗口用模型池补出，
-// 已有窗口的类型不再重复补。可解析但一个窗口都没有的摘要仍是权威结果，停在「暂无额度窗口」。
-func supplementAntigravityPools(ctx context.Context, token string, windows []UsageWindow) []UsageWindow {
-	if len(windows) == 0 {
-		return windows
-	}
-	pooled := make(map[string]UsageWindow, len(windows)+2)
-	for _, window := range windows {
-		pooled[window.Kind] = window
-	}
-	if _, gemini := pooled["gemini_5h"]; gemini {
-		if _, claude := pooled["claude_5h"]; claude {
-			return windows
-		}
-	}
-	models := antigravityPost(ctx, "/v1internal:fetchAvailableModels", token, "antigravity", map[string]any{})
-	if models.status < 200 || models.status >= 300 {
-		return windows
-	}
-	for _, window := range parseAntigravityModelPools(models.body) {
-		if _, seen := pooled[window.Kind]; seen {
-			continue
-		}
-		pooled[window.Kind] = window
-	}
-	return antigravityOrderedWindows(pooled)
-}
-
 func fetchAntigravityPlan(ctx context.Context, token string) string {
-	assist := antigravityPost(ctx, "/v1internal:loadCodeAssist", token, "agy", map[string]any{})
+	assist := antigravityPost(ctx, "/v1internal:loadCodeAssist", token, map[string]any{})
 	if assist.status < 200 || assist.status >= 300 {
 		return ""
 	}
@@ -190,7 +161,7 @@ type antigravityCall struct {
 	err    error
 }
 
-func antigravityPost(ctx context.Context, path, token, userAgent string, body any) antigravityCall {
+func antigravityPost(ctx context.Context, path, token string, body any) antigravityCall {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return antigravityCall{err: err}
@@ -205,7 +176,7 @@ func antigravityPost(ctx context.Context, path, token, userAgent string, body an
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set("User-Agent", userAgent)
+		req.Header.Set("User-Agent", antigravityUserAgent(ctx))
 		call := antigravityDo(req)
 		if call.status == http.StatusUnauthorized || call.status == http.StatusForbidden || (call.status >= 200 && call.status < 300) {
 			return call
@@ -452,6 +423,7 @@ func parseAntigravityModelPools(body []byte) []UsageWindow {
 func parseAntigravityQuotaBuckets(body []byte) []UsageWindow {
 	var payload struct {
 		Buckets []struct {
+			BucketID  string   `json:"bucketId"`
 			ModelID   string   `json:"modelId"`
 			Remaining *float64 `json:"remainingFraction"`
 			ResetTime string   `json:"resetTime"`
@@ -460,17 +432,39 @@ func parseAntigravityQuotaBuckets(body []byte) []UsageWindow {
 	if json.Unmarshal(body, &payload) != nil {
 		return nil
 	}
+	type named struct {
+		remaining float64
+		reset     string
+	}
+	byKind := map[string]named{}
 	configs := make([]antigravityModel, 0, len(payload.Buckets))
 	for _, bucket := range payload.Buckets {
 		remaining := 0.0
 		if bucket.Remaining != nil {
 			remaining = *bucket.Remaining
 		}
+		// 桶自己带 bucketId 时按名字认池和周期（gemini-weekly 也在其中），
+		// 只有 modelId 的老桶仍按模型名归池、按 session 计时。
+		if kind := antigravitySummaryKind(bucket.BucketID, bucket.BucketID); kind != "" {
+			if current, seen := byKind[kind]; !seen || remaining < current.remaining {
+				byKind[kind] = named{remaining: remaining, reset: bucket.ResetTime}
+			}
+			continue
+		}
 		configs = append(configs, antigravityModel{
 			label: bucket.ModelID, modelID: bucket.ModelID, remaining: remaining, reset: bucket.ResetTime,
 		})
 	}
-	return poolAntigravityModels(configs)
+	pooled := make(map[string]UsageWindow, len(byKind)+2)
+	for kind, item := range byKind {
+		pooled[kind] = antigravityWindow(kind, item.remaining, item.reset)
+	}
+	for _, window := range poolAntigravityModels(configs) {
+		if _, seen := pooled[window.Kind]; !seen {
+			pooled[window.Kind] = window
+		}
+	}
+	return antigravityOrderedWindows(pooled)
 }
 
 type antigravityModel struct {

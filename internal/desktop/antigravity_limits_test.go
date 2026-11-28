@@ -154,25 +154,23 @@ func TestFetchAntigravityLimitsStopsAfterEmptySummary(t *testing.T) {
 	}
 }
 
-func TestFetchAntigravityLimitsFillsGeminiPoolFromModels(t *testing.T) {
+func TestFetchAntigravityLimitsDoesNotInventGeminiPool(t *testing.T) {
+	// 摘要只有 3p 组时不得造出 gemini 行：模型级 remainingFraction 只够 5 小时，推不出每周。
 	var modelCalls int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1internal:retrieveUserQuotaSummary":
-			w.Write([]byte(`{"groups":[{"displayName":"Claude and GPT models","buckets":[
+			if got := r.Header.Get("User-Agent"); got != "antigravity/hub/2.8.0"+antigravityUserAgentTail {
+				t.Errorf("summary User-Agent=%q", got)
+			}
+			w.Write([]byte(`{"response":{"groups":[{"displayName":"Claude and GPT models","buckets":[
 				{"bucketId":"3p-weekly","remainingFraction":1,"resetTime":"2026-07-06T07:00:00Z"},
-				{"bucketId":"3p-5h","remainingFraction":0.4,"resetTime":"2026-07-02T15:30:00Z"}
-			]}]}`))
+				{"bucketId":"3p-5h","remainingFraction":0.4,"resetTime":"2026-07-02T15:30:00Z"}]}]}}`))
 		case "/v1internal:fetchAvailableModels":
 			modelCalls++
-			w.Write([]byte(`{"models":{
-				"gemini-3-flash":{"displayName":"Gemini 3 Flash","quotaInfo":{"remainingFraction":1,"resetTime":"2026-07-02T16:00:00Z"}},
-				"gemini-3.8-flash-tiered":{"model":"MODEL_PLACEHOLDER_M322","quotaInfo":{"remainingFraction":0.6,"resetTime":"2026-07-02T16:30:00Z"}},
-				"tab_jump_flash_lite_preview":{"model":"MODEL_PLACEHOLDER_M28","quotaInfo":{"remainingFraction":1}},
-				"claude-opus-5-5-high":{"displayName":"Claude Opus 5.5 (High)","quotaInfo":{"remainingFraction":0.9,"resetTime":"2026-07-02T18:00:00Z"}}
-			}}`))
+			w.Write([]byte(`{"models":{"gemini-3-flash":{"displayName":"Gemini 3 Flash","quotaInfo":{"remainingFraction":0.6}}}}`))
 		case "/v1internal:loadCodeAssist":
-			w.Write([]byte(`{"paidTier":{"name":"Google AI Pro"}}`))
+			w.Write([]byte(`{}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -181,15 +179,16 @@ func TestFetchAntigravityLimitsFillsGeminiPoolFromModels(t *testing.T) {
 	previous := antigravityQuotaBases
 	antigravityQuotaBases = []string{server.URL}
 	t.Cleanup(func() { antigravityQuotaBases = previous })
+	// 解析出的版本必须真的进摘要请求的 User-Agent。
+	resetAntigravityVersion(t, changelogServer(t, `<a href="rel-ide-2.8.0">2.8.0</a>`, nil), t.TempDir())
 
 	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token"})
-	if err != nil || modelCalls != 1 || usage.Plan != "Pro" {
-		t.Fatalf("usage=%+v err=%v modelCalls=%d", usage, err, modelCalls)
-	}
 	want := []UsageWindow{
-		{Kind: "gemini_5h", Used: 40, ResetsAt: "2026-07-02T16:30:00Z", DurationSeconds: antigravitySessionSeconds},
 		{Kind: "claude_5h", Used: 60, ResetsAt: "2026-07-02T15:30:00Z", DurationSeconds: antigravitySessionSeconds},
 		{Kind: "claude_weekly", Used: 0, ResetsAt: "2026-07-06T07:00:00Z", DurationSeconds: antigravityWeekSeconds},
+	}
+	if err != nil || modelCalls != 0 {
+		t.Fatalf("usage=%+v err=%v modelCalls=%d", usage, err, modelCalls)
 	}
 	if len(usage.Windows) != len(want) {
 		t.Fatalf("windows: %+v", usage.Windows)
@@ -201,57 +200,28 @@ func TestFetchAntigravityLimitsFillsGeminiPoolFromModels(t *testing.T) {
 	}
 }
 
-func TestFetchAntigravityLimitsDoesNotDuplicateReportedPools(t *testing.T) {
-	var sawModels bool
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v1internal:retrieveUserQuotaSummary":
-			w.Write([]byte(`{"groups":[
-				{"buckets":[{"bucketId":"gemini-5h","remainingFraction":0.75,"resetTime":"2026-07-02T16:00:00Z"}]},
-				{"buckets":[{"bucketId":"3p-5h","remainingFraction":0.4,"resetTime":"2026-07-02T15:30:00Z"}]}
-			]}`))
-		case "/v1internal:loadCodeAssist":
-			w.Write([]byte(`{}`))
-		default:
-			sawModels = true
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	previous := antigravityQuotaBases
-	antigravityQuotaBases = []string{server.URL}
-	t.Cleanup(func() { antigravityQuotaBases = previous })
-
-	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token"})
-	if err != nil || sawModels || len(usage.Windows) != 2 {
-		t.Fatalf("usage=%+v err=%v sawModels=%v", usage, err, sawModels)
+func TestParseAntigravityQuotaBucketsReadsBucketNames(t *testing.T) {
+	// retrieveUserQuota 的桶带 bucketId 时按名字认池和周期；只有 modelId 的老桶仍按模型名归池、按 session 计时。
+	body := []byte(`{"buckets":[
+		{"bucketId":"gemini-weekly","remainingFraction":0.5,"resetTime":"2026-07-06T07:00:00Z"},
+		{"bucketId":"gemini-5h","remainingFraction":0.75,"resetTime":"2026-07-02T16:00:00Z"},
+		{"bucketId":"3p-weekly","remainingFraction":0.25},
+		{"modelId":"claude-opus-5-5-high","remainingFraction":0.9,"resetTime":"2026-07-02T18:00:00Z"}
+	]}`)
+	want := []UsageWindow{
+		{Kind: "gemini_5h", Used: 25, ResetsAt: "2026-07-02T16:00:00Z", DurationSeconds: antigravitySessionSeconds},
+		{Kind: "gemini_weekly", Used: 50, ResetsAt: "2026-07-06T07:00:00Z", DurationSeconds: antigravityWeekSeconds},
+		{Kind: "claude_5h", Used: 10, ResetsAt: "2026-07-02T18:00:00Z", DurationSeconds: antigravitySessionSeconds},
+		{Kind: "claude_weekly", Used: 75, DurationSeconds: antigravityWeekSeconds},
 	}
-	if usage.Windows[0].Kind != "gemini_5h" || usage.Windows[1].Kind != "claude_5h" {
-		t.Fatalf("windows: %+v", usage.Windows)
+	got := parseAntigravityQuotaBuckets(body)
+	if len(got) != len(want) {
+		t.Fatalf("windows: %+v", got)
 	}
-}
-
-func TestFetchAntigravityLimitsKeepsSummaryWhenModelsFail(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v1internal:retrieveUserQuotaSummary":
-			w.Write([]byte(`{"groups":[{"buckets":[{"bucketId":"3p-5h","remainingFraction":0.4}]}]}`))
-		case "/v1internal:fetchAvailableModels":
-			http.Error(w, "no", http.StatusInternalServerError)
-		case "/v1internal:loadCodeAssist":
-			w.Write([]byte(`{}`))
-		default:
-			http.NotFound(w, r)
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("window %d: got %+v want %+v", i, got[i], want[i])
 		}
-	}))
-	defer server.Close()
-	previous := antigravityQuotaBases
-	antigravityQuotaBases = []string{server.URL}
-	t.Cleanup(func() { antigravityQuotaBases = previous })
-
-	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token"})
-	if err != nil || len(usage.Windows) != 1 || usage.Windows[0].Kind != "claude_5h" || usage.Windows[0].Used != 60 {
-		t.Fatalf("usage=%+v err=%v", usage, err)
 	}
 }
 
