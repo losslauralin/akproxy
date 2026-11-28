@@ -6,13 +6,20 @@
 
 Gemini 页保存的是 Antigravity 登录。OpenUsage 用同一类令牌读取 Google Cloud Code 的配额：Gemini 共享池和非 Gemini 共享池各自的 5 小时与每周窗口。本地语言服务、对话库和估算花费不属于「当前可用额度」。
 
+这个页面只有 Antigravity 账号，没有 Gemini API 或 Vertex AI 账号。周额度只存在于 Antigravity 的配额摘要里：参照实现 AxonHub 的 Antigravity 检查器也只认这一个来源，普通 Gemini 渠道没有周额度采集器。
+
 ## 决定
 
-- 用该账号已保存的访问令牌请求 `retrieveUserQuotaSummary`。先试 daily 端点，再试正式端点。返回可解析的摘要时，采用 `gemini-5h`、`gemini-weekly`、`3p-5h`、`3p-weekly` 四个桶；缺剩余比例的桶不显示，也不当成用尽或未使用。
-- 摘要只报它有的池：实测账号的摘要只有一个 group「Claude and GPT models」，buckets 只有 `3p-5h`、`3p-weekly`。摘要缺 `gemini_5h` 或 `claude_5h` 时，再用同令牌请求 `fetchAvailableModels` 补上缺的那类窗口：按模型 `displayName` 分池（没有 `displayName` 时用 `label`，再没有用模型 key），池内取 `quotaInfo.remainingFraction` 最低的模型。摘要已有的窗口类型不覆盖、不重复补。模型池只产生 5 小时窗口，补不出每周窗口；补出的窗口自带 `quotaInfo.resetTime` 的重置时间。
+- 用该账号已保存的访问令牌请求 `retrieveUserQuotaSummary`。先试 daily 端点，再试正式端点。
+- 摘要按项目返回 Gemini 池，其中包括 `gemini-weekly`。akproxy 保存的 Antigravity 登录里没有项目号字段，所以先用 `loadCodeAssist` 的 `cloudaicompanionProject` 取一次，再放进摘要请求 body 的 `project`。账号文件里已经有项目号时直接用。
+- 池和周期都按 Antigravity 自己给出的名称识别，不靠重置时间反推。池取自 bucket 的 `bucketId`/`id` 与 group 的 `displayName`/`name`：含 `gemini` 的进 Gemini 池，含 `claude`、`gpt`、`3p-` 的进非 Gemini 池。周期取自 bucket 的 `window`、`bucketId`、`displayName`：`5h` 或 `session` 是 5 小时，`7d`、`week`、`weekly`、`7 day` 是每周。按完整词匹配，`15h`、`biweekly`、`semi-weekly` 不算。识别不出池或周期、`disabled`、缺剩余比例的桶都不显示，也不当成用尽或未使用。
+- 同一个池和周期出现多条时，保留已用比例最高的那条。剩余比例既认顶层的 `remainingFraction`，也认 `remaining` 里 `case` 为 `remainingFraction` 的 `value`。`resetTime` 接受 RFC3339 字符串和秒、毫秒时间戳。
+- 摘要只报它有的池：实测账号的摘要只有一个 group「Claude and GPT models」，buckets 只有 `3p-5h`、`3p-weekly`。摘要缺 `gemini_5h` 或 `claude_5h` 时，再用同令牌请求 `fetchAvailableModels` 补上缺的那类窗口：按模型名分池（规则见下一条），池内取 `quotaInfo.remainingFraction` 最低的模型。摘要已有的窗口类型不覆盖、不重复补。模型池只产生 5 小时窗口，补不出每周窗口；补出的窗口自带 `quotaInfo.resetTime` 的重置时间。
 - 摘要可解析但一个窗口都没有时，仍是权威结果，停在「暂无额度窗口」，不去问模型池。
-- 摘要不是配额响应时，才整体退到 `fetchAvailableModels`，仍没有窗口时再用 `loadCodeAssist` 的项目号调用 `retrieveUserQuota`。这两条旧路径只产生 5 小时窗口，并按池保留剩余比例最低的模型。旧路径省略的配额信息按该接口的约定视为该模型已用尽。
-- 黑名单里的内部模型和预览模型不进池。`fetchAvailableModels` 里的 tab 补全预览（`tab_flash_lite_preview`、`tab_jump_flash_lite_preview`）没有 `displayName`，不挡掉就会以模型 key 归到 Claude 池。
+- 只在摘要端点不可用时才退到旧接口：摘要返回 404 或 501（上游没有这个接口），或返回 2xx 但不是配额响应。摘要返回其他非 2xx（5xx、429 等）算读取失败，报「额度暂时读不到」，不拿旧接口的模型级窗口顶替，也不据此判断没有周额度。
+- 退到 `fetchAvailableModels` 后仍没有窗口时，再用 `loadCodeAssist` 的项目号调用 `retrieveUserQuota`。这两条旧路径只产生 5 小时窗口，并按池保留剩余比例最低的模型，不从中推测每周额度。旧路径省略的配额信息按该接口的约定视为该模型已用尽。
+- 模型池路径也只按名称分池：模型 key、`model`、`displayName`（都没有时用 key）里含 `gemini` 的进 Gemini 池，含 `claude`、`gpt`、`3p-` 的进非 Gemini 池，都不含的模型不计入。
+- 黑名单里的内部模型和预览模型不进池。`fetchAvailableModels` 里的 tab 补全预览（`tab_flash_lite_preview`、`tab_jump_flash_lite_preview`）没有 `displayName`，黑名单挡住它们，免得模型 key 被当成模型名。
 - 套餐名来自 `loadCodeAssist`。读取失败只省略套餐名。
 - 访问令牌被拒绝且账号带有刷新令牌时，用 Antigravity 安装应用的 OAuth 客户端在内存里换一次访问令牌并重试。额度读取不改账号文件。
 - 不连接本机 Antigravity 语言服务，也不扫描本地对话来估算花费。Kimi 仍没有厂商额度接口。
@@ -25,4 +32,4 @@ Gemini 页保存的是 Antigravity 登录。OpenUsage 用同一类令牌读取 G
 
 ## 验证
 
-解析测试覆盖四个桶、缺剩余比例、未知桶、空摘要，以及旧模型响应的分池。额度读取测试覆盖三种情况：摘要只有 `3p` 桶时用模型池补出 `gemini_5h`（含只有模型 key 的条目），摘要已报 `gemini-5h` 时不再请求模型池，摘要与模型池都失败时仍返回「额度响应里没有可用的窗口」。前端构建确认 Gemini 卡片能显示这些窗口。
+解析测试覆盖四个桶、缺剩余比例、`disabled` 桶、`remaining` 包装、空摘要、`7d`/`week`/`session`/`five hour` 这些命名、`15h` 与 `biweekly` 不算周期、同一池同一周期取已用更高的一条，以及旧模型响应的分池。额度读取测试覆盖：摘要只有 `3p` 桶时用模型池补出 `gemini_5h`（含只有模型 key 的条目），摘要已报 `gemini-5h` 时不再请求模型池，摘要 500 时不退到旧接口而报「额度暂时读不到」，摘要与旧接口都是 404 时报「额度响应里没有可用的窗口」，项目号进摘要请求 body（账号文件没有项目号时先用 `loadCodeAssist` 取到），以及上游返回「Gemini Models」组时 `gemini-weekly` 变成每周窗口、四个窗口齐全。前端构建确认 Gemini 卡片能显示这些窗口。

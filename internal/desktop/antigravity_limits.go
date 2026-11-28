@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -72,7 +73,21 @@ func antigravityAccessToken(metadata map[string]any) string {
 }
 
 func readAntigravityQuota(ctx context.Context, token, projectID string) (AccountUsage, int, error) {
-	summary := antigravityPost(ctx, "/v1internal:retrieveUserQuotaSummary", token, "antigravity", map[string]any{})
+	// 摘要按项目报 Gemini 池（含每周窗口）。akproxy 保存的登录里没有项目号，先用 loadCodeAssist 取一次。
+	if projectID == "" {
+		assist := antigravityPost(ctx, "/v1internal:loadCodeAssist", token, "agy", map[string]any{})
+		if assist.status == http.StatusUnauthorized || assist.status == http.StatusForbidden {
+			return AccountUsage{}, assist.status, fmt.Errorf("额度接口返回 %d", assist.status)
+		}
+		if assist.status >= 200 && assist.status < 300 {
+			projectID = parseAntigravityProject(assist.body)
+		}
+	}
+	summaryBody := map[string]any{}
+	if projectID != "" {
+		summaryBody["project"] = projectID
+	}
+	summary := antigravityPost(ctx, "/v1internal:retrieveUserQuotaSummary", token, "antigravity", summaryBody)
 	if summary.status == http.StatusUnauthorized || summary.status == http.StatusForbidden {
 		return AccountUsage{}, summary.status, fmt.Errorf("额度接口返回 %d", summary.status)
 	}
@@ -82,6 +97,9 @@ func readAntigravityQuota(ctx context.Context, token, projectID string) (Account
 			windows = supplementAntigravityPools(ctx, token, windows)
 			return AccountUsage{Windows: windows, Plan: fetchAntigravityPlan(ctx, token)}, summary.status, nil
 		}
+	} else if summary.status != http.StatusNotFound && summary.status != http.StatusNotImplemented {
+		// 服务端出错不等于上游没有周额度：报读取失败，不用旧接口的模型级窗口顶替。
+		return AccountUsage{}, 0, fmt.Errorf("额度暂时读不到")
 	}
 
 	models := antigravityPost(ctx, "/v1internal:fetchAvailableModels", token, "antigravity", map[string]any{})
@@ -259,38 +277,118 @@ func parseAntigravityQuotaSummary(body []byte) ([]UsageWindow, bool) {
 		}
 	}
 	var groups []struct {
-		Buckets []json.RawMessage `json:"buckets"`
+		DisplayName string            `json:"displayName"`
+		Name        string            `json:"name"`
+		Buckets     []json.RawMessage `json:"buckets"`
 	}
 	if json.Unmarshal(raw, &groups) != nil {
 		return nil, false
 	}
 	pooled := map[string]UsageWindow{}
-	ids := map[string]string{
-		"gemini-5h": "gemini_5h", "gemini-weekly": "gemini_weekly",
-		"3p-5h": "claude_5h", "3p-weekly": "claude_weekly",
-	}
 	for _, group := range groups {
 		for _, rawBucket := range group.Buckets {
-			var bucket struct {
-				BucketID  string          `json:"bucketId"`
-				Remaining json.RawMessage `json:"remainingFraction"`
-				ResetTime string          `json:"resetTime"`
-			}
-			if json.Unmarshal(rawBucket, &bucket) != nil || ids[bucket.BucketID] == "" {
+			var bucket antigravityQuotaBucket
+			if json.Unmarshal(rawBucket, &bucket) != nil || bucket.Disabled {
 				continue
 			}
-			kind := ids[bucket.BucketID]
-			if _, seen := pooled[kind]; seen || len(bucket.Remaining) == 0 {
+			id := strings.TrimSpace(bucket.BucketID)
+			if id == "" {
+				id = strings.TrimSpace(bucket.ID)
+			}
+			kind := antigravitySummaryKind(id+" "+group.DisplayName+" "+group.Name, bucket.Window+" "+id+" "+bucket.DisplayName)
+			if kind == "" {
 				continue
 			}
-			fraction, ok := antigravityFraction(bucket.Remaining)
+			fraction, ok := antigravityBucketFraction(bucket)
 			if !ok {
 				continue
 			}
-			pooled[kind] = antigravityWindow(kind, fraction, bucket.ResetTime)
+			window := antigravityWindow(kind, fraction, antigravityResetValue(bucket.ResetTime))
+			if current, seen := pooled[kind]; seen && current.Used >= window.Used {
+				continue
+			}
+			pooled[kind] = window
 		}
 	}
 	return antigravityOrderedWindows(pooled), true
+}
+
+type antigravityQuotaBucket struct {
+	BucketID    string                   `json:"bucketId"`
+	ID          string                   `json:"id"`
+	DisplayName string                   `json:"displayName"`
+	Window      string                   `json:"window"`
+	Disabled    bool                     `json:"disabled"`
+	Remaining   json.RawMessage          `json:"remainingFraction"`
+	Envelope    *antigravityRemainingBox `json:"remaining"`
+	ResetTime   any                      `json:"resetTime"`
+}
+
+// 有的响应把剩余比例包在 remaining 里，按 oneof 的写法给 case 和 value。
+type antigravityRemainingBox struct {
+	RemainingFraction *float64 `json:"remainingFraction"`
+	Case              string   `json:"case"`
+	Value             *float64 `json:"value"`
+}
+
+func antigravityBucketFraction(bucket antigravityQuotaBucket) (float64, bool) {
+	if fraction, ok := antigravityFraction(bucket.Remaining); ok {
+		return fraction, true
+	}
+	if bucket.Envelope != nil {
+		if bucket.Envelope.RemainingFraction != nil {
+			return *bucket.Envelope.RemainingFraction, true
+		}
+		if bucket.Envelope.Case == "remainingFraction" && bucket.Envelope.Value != nil {
+			return *bucket.Envelope.Value, true
+		}
+	}
+	return 0, false
+}
+
+// 池与周期都按 Antigravity 自己给的名称识别：池取 bucket 与 group 的名称，周期取 window、bucket id 与
+// displayName。不靠 resetTime 反推，也不把模型名当周期。
+func antigravitySummaryKind(poolSource, cadenceSource string) string {
+	pool := antigravityPool(poolSource)
+	cadence := antigravityCadence(cadenceSource)
+	if pool == "" || cadence == "" {
+		return ""
+	}
+	return pool + "_" + cadence
+}
+
+func antigravityPool(name string) string {
+	lower := strings.ToLower(name)
+	switch {
+	case strings.Contains(lower, "gemini"):
+		return "gemini"
+	case strings.Contains(lower, "claude"), strings.Contains(lower, "gpt"), strings.Contains(lower, "3p-"):
+		return "claude"
+	}
+	return ""
+}
+
+// 只认 provider 自己写出来的周期名称，并且按完整词匹配：15h、biweekly 这类近似写法不算。
+func antigravityCadence(name string) string {
+	tokens := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	})
+	for i, token := range tokens {
+		switch {
+		case token == "7d" || token == "week" || token == "weekly":
+			if i > 0 && (tokens[i-1] == "bi" || tokens[i-1] == "semi") {
+				continue
+			}
+			return "weekly"
+		case token == "5h" || token == "session":
+			return "5h"
+		case i+1 < len(tokens) && (token == "5" || token == "five") && tokens[i+1] == "hour":
+			return "5h"
+		case i+1 < len(tokens) && (token == "7" || token == "seven") && tokens[i+1] == "day":
+			return "weekly"
+		}
+	}
+	return ""
 }
 
 var antigravityWindowOrder = []string{"gemini_5h", "gemini_weekly", "claude_5h", "claude_weekly"}
@@ -394,10 +492,12 @@ func poolAntigravityModels(configs []antigravityModel) []UsageWindow {
 		if label == "" || antigravityModelBlacklist[config.modelID] {
 			continue
 		}
-		kind := "claude_5h"
-		if strings.Contains(strings.ToLower(label), "gemini") {
-			kind = "gemini_5h"
+		poolName := antigravityPool(config.modelID + " " + label)
+		if poolName == "" {
+			continue
 		}
+		// 模型级配额只有 session 一种周期，不从中推测每周额度。
+		kind := poolName + "_5h"
 		current := pools[kind]
 		if current == nil || config.remaining < current.remaining {
 			pools[kind] = &pool{remaining: config.remaining, reset: config.reset, seen: true}
@@ -435,11 +535,42 @@ func antigravityWindow(kind string, remaining float64, reset string) UsageWindow
 }
 
 func antigravityFraction(raw json.RawMessage) (float64, bool) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return 0, false
+	}
 	var value float64
 	if json.Unmarshal(raw, &value) != nil || math.IsNaN(value) || math.IsInf(value, 0) {
 		return 0, false
 	}
 	return value, true
+}
+
+func antigravityResetValue(value any) string {
+	switch typed := value.(type) {
+	case string:
+		trimmed := strings.TrimSpace(typed)
+		if trimmed == "" {
+			return ""
+		}
+		if seconds, err := strconv.ParseInt(trimmed, 10, 64); err == nil {
+			return antigravityUnixReset(seconds)
+		}
+		return antigravityReset(trimmed)
+	case float64:
+		return antigravityUnixReset(int64(typed))
+	}
+	return ""
+}
+
+func antigravityUnixReset(value int64) string {
+	if value <= 0 {
+		return ""
+	}
+	if value >= 1_000_000_000_000 {
+		return time.UnixMilli(value).UTC().Format(time.RFC3339)
+	}
+	return time.Unix(value, 0).UTC().Format(time.RFC3339)
 }
 
 func antigravityReset(value string) string {

@@ -1,6 +1,8 @@
 package desktop
 
 import (
+	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -42,13 +44,21 @@ func TestParseAntigravityQuotaSummaryDropsIncompleteBuckets(t *testing.T) {
 	body := []byte(`{"groups":[{"buckets":[
 		"junk",
 		{"bucketId":"3p-5h","remainingFraction":"lots"},
-		{"bucketId":"gemini-image-5h","displayName":"Session","remainingFraction":0.1},
+		{"bucketId":"gemini-5h","remainingFraction":0.4,"disabled":true},
 		{"bucketId":"gemini-5h","resetTime":"2026-07-02T16:00:00Z"},
+		{"bucketId":"unmetered","remainingFraction":0.1},
+		{"bucketId":"gemini-15h","remainingFraction":0.1},
+		{"bucketId":"gemini-biweekly","remainingFraction":0.1},
+		{"bucketId":"gemini-5h","remaining":{"case":"remainingFraction","value":0.25}},
 		{"bucketId":"gemini-weekly","remainingFraction":0.5,"resetTime":"2026-07-06T07:00:00Z"},
 		{"bucketId":"gemini-weekly","remainingFraction":0.1}
 	]}]}`)
 	windows, ok := parseAntigravityQuotaSummary(body)
-	if !ok || len(windows) != 1 || windows[0].Kind != "gemini_weekly" || windows[0].Used != 50 {
+	want := []UsageWindow{
+		{Kind: "gemini_5h", Used: 75, DurationSeconds: antigravitySessionSeconds},
+		{Kind: "gemini_weekly", Used: 90, DurationSeconds: antigravityWeekSeconds},
+	}
+	if !ok || len(windows) != len(want) || windows[0] != want[0] || windows[1] != want[1] {
 		t.Fatalf("incomplete summary: ok=%v windows=%+v", ok, windows)
 	}
 	if _, ok := parseAntigravityQuotaSummary([]byte(`{}`)); ok {
@@ -57,6 +67,37 @@ func TestParseAntigravityQuotaSummaryDropsIncompleteBuckets(t *testing.T) {
 	windows, ok = parseAntigravityQuotaSummary([]byte(`{"groups":[]}`))
 	if !ok || len(windows) != 0 {
 		t.Fatalf("empty summary: ok=%v windows=%+v", ok, windows)
+	}
+}
+
+func TestParseAntigravityQuotaSummaryReadsNamedCadences(t *testing.T) {
+	body := []byte(`{"groups":[
+		{"displayName":"Gemini models","buckets":[
+			{"bucketId":"gemini-7d","remainingFraction":0.6},
+			{"window":"5h","displayName":"Five Hour Limit Remaining","remainingFraction":0.2}
+		]},
+		{"displayName":"Claude and GPT models","buckets":[
+			{"bucketId":"3p-week","remainingFraction":0.3,"resetTime":1753000000},
+			{"bucketId":"3p-session","remainingFraction":0.9}
+		]}
+	]}`)
+	windows, ok := parseAntigravityQuotaSummary(body)
+	if !ok {
+		t.Fatal("named cadences did not parse")
+	}
+	want := []UsageWindow{
+		{Kind: "gemini_5h", Used: 80, DurationSeconds: antigravitySessionSeconds},
+		{Kind: "gemini_weekly", Used: 40, DurationSeconds: antigravityWeekSeconds},
+		{Kind: "claude_5h", Used: 10, DurationSeconds: antigravitySessionSeconds},
+		{Kind: "claude_weekly", Used: 70, ResetsAt: "2025-07-20T08:26:40Z", DurationSeconds: antigravityWeekSeconds},
+	}
+	if len(windows) != len(want) {
+		t.Fatalf("windows: %+v", windows)
+	}
+	for i := range want {
+		if windows[i] != want[i] {
+			t.Fatalf("window %d: got %+v want %+v", i, windows[i], want[i])
+		}
 	}
 }
 
@@ -220,7 +261,7 @@ func TestFetchAntigravityLimitsReportsNoWindowsWhenBothPathsFail(t *testing.T) {
 			w.Write([]byte(`{}`))
 			return
 		}
-		http.Error(w, "no", http.StatusInternalServerError)
+		http.NotFound(w, r)
 	}))
 	defer server.Close()
 	previous := antigravityQuotaBases
@@ -230,6 +271,135 @@ func TestFetchAntigravityLimitsReportsNoWindowsWhenBothPathsFail(t *testing.T) {
 	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token"})
 	if err == nil || err.Error() != "额度响应里没有可用的窗口" || len(usage.Windows) != 0 {
 		t.Fatalf("usage=%+v err=%v", usage, err)
+	}
+}
+
+func TestFetchAntigravityLimitsDoesNotFallBackOnServerError(t *testing.T) {
+	var sawModels, sawQuota bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1internal:fetchAvailableModels":
+			sawModels = true
+			http.NotFound(w, r)
+		case "/v1internal:retrieveUserQuota":
+			sawQuota = true
+			http.NotFound(w, r)
+		default:
+			http.Error(w, "no", http.StatusInternalServerError)
+		}
+	}))
+	defer server.Close()
+	previous := antigravityQuotaBases
+	antigravityQuotaBases = []string{server.URL}
+	t.Cleanup(func() { antigravityQuotaBases = previous })
+
+	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token"})
+	if err == nil || err.Error() != "额度暂时读不到" || len(usage.Windows) != 0 || sawModels || sawQuota {
+		t.Fatalf("usage=%+v err=%v sawModels=%v sawQuota=%v", usage, err, sawModels, sawQuota)
+	}
+}
+
+func TestFetchAntigravityLimitsSendsProjectID(t *testing.T) {
+	seen := ""
+	var sawModels bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1internal:retrieveUserQuotaSummary":
+			var body map[string]any
+			if json.NewDecoder(r.Body).Decode(&body) == nil {
+				seen, _ = body["project"].(string)
+			}
+			w.Write([]byte(`{"groups":[{"buckets":[
+				{"bucketId":"gemini-5h","remainingFraction":0.5},
+				{"bucketId":"3p-5h","remainingFraction":0.5}
+			]}]}`))
+		case "/v1internal:fetchAvailableModels":
+			sawModels = true
+			http.NotFound(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	previous := antigravityQuotaBases
+	antigravityQuotaBases = []string{server.URL}
+	t.Cleanup(func() { antigravityQuotaBases = previous })
+
+	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{
+		"access_token": "token", "project_id": "project-7",
+	})
+	if err != nil || seen != "project-7" || sawModels || len(usage.Windows) != 2 {
+		t.Fatalf("usage=%+v err=%v project=%q sawModels=%v", usage, err, seen, sawModels)
+	}
+}
+
+func TestFetchAntigravityLimitsDiscoversProject(t *testing.T) {
+	seen := ""
+	var sawAssist bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1internal:loadCodeAssist":
+			sawAssist = true
+			w.Write([]byte(`{"cloudaicompanionProject":"discovered-1"}`))
+		case "/v1internal:retrieveUserQuotaSummary":
+			var body map[string]any
+			if json.NewDecoder(r.Body).Decode(&body) == nil {
+				seen, _ = body["project"].(string)
+			}
+			w.Write([]byte(`{"groups":[{"displayName":"Gemini Models","buckets":[
+				{"bucketId":"gemini-5h","remainingFraction":0.5}
+			]}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	previous := antigravityQuotaBases
+	antigravityQuotaBases = []string{server.URL}
+	t.Cleanup(func() { antigravityQuotaBases = previous })
+
+	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token"})
+	if err != nil || !sawAssist || seen != "discovered-1" || len(usage.Windows) != 1 {
+		t.Fatalf("usage=%+v err=%v assist=%v project=%q", usage, err, sawAssist, seen)
+	}
+}
+
+func TestFetchAntigravityLimitsReadsGeminiWeekly(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1internal:retrieveUserQuotaSummary" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"response":{"groups":[
+			{"displayName":"Gemini Models","buckets":[
+				{"bucketId":"gemini-weekly","displayName":"Weekly Limit","remaining":{"remainingFraction":0.82},"resetTime":"2099-09-11T08:00:00Z"},
+				{"bucketId":"gemini-5h","displayName":"Five Hour Limit","remaining":{"remainingFraction":0.91},"resetTime":"2099-09-04T13:00:00Z"}]},
+			{"displayName":"Claude and GPT models","buckets":[
+				{"bucketId":"3p-weekly","remaining":{"case":"remainingFraction","value":0.64}},
+				{"bucketId":"3p-5h","remainingFraction":0.73}]}]}}`))
+	}))
+	defer server.Close()
+	previous := antigravityQuotaBases
+	antigravityQuotaBases = []string{server.URL}
+	t.Cleanup(func() { antigravityQuotaBases = previous })
+
+	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token", "project_id": "project-7"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []UsageWindow{
+		{Kind: "gemini_5h", Used: 9, ResetsAt: "2099-09-04T13:00:00Z", DurationSeconds: antigravitySessionSeconds},
+		{Kind: "gemini_weekly", Used: 18, ResetsAt: "2099-09-11T08:00:00Z", DurationSeconds: antigravityWeekSeconds},
+		{Kind: "claude_5h", Used: 27, DurationSeconds: antigravitySessionSeconds},
+		{Kind: "claude_weekly", Used: 36, DurationSeconds: antigravityWeekSeconds},
+	}
+	if len(usage.Windows) != len(want) {
+		t.Fatalf("windows=%+v", usage.Windows)
+	}
+	for i := range want {
+		if usage.Windows[i].Kind != want[i].Kind || math.Abs(usage.Windows[i].Used-want[i].Used) > 0.01 || usage.Windows[i].ResetsAt != want[i].ResetsAt {
+			t.Fatalf("window %d: got %+v want %+v", i, usage.Windows[i], want[i])
+		}
 	}
 }
 
