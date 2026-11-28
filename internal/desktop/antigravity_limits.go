@@ -32,10 +32,11 @@ var antigravityModelBlacklist = map[string]bool{
 	"MODEL_CHAT_20706": true, "MODEL_CHAT_23310": true,
 	"MODEL_GOOGLE_GEMINI_2_5_FLASH": true, "MODEL_GOOGLE_GEMINI_2_5_FLASH_THINKING": true,
 	"MODEL_GOOGLE_GEMINI_2_5_FLASH_LITE": true, "MODEL_GOOGLE_GEMINI_2_5_PRO": true,
-	"MODEL_PLACEHOLDER_M19": true, "MODEL_PLACEHOLDER_M9": true, "MODEL_PLACEHOLDER_M12": true,
+	"MODEL_PLACEHOLDER_M19": true, "MODEL_PLACEHOLDER_M28": true,
+	"MODEL_PLACEHOLDER_M9": true, "MODEL_PLACEHOLDER_M12": true,
 }
 
-// Gemini 额度读取 Antigravity 的 Cloud Code 配额。可解析的摘要不再退回旧接口。
+// Gemini 额度读取 Antigravity 的 Cloud Code 配额。可解析的摘要只补它缺的池，不再整体退回旧接口。
 func fetchAntigravityLimits(ctx context.Context, metadata map[string]any) (AccountUsage, error) {
 	token := antigravityAccessToken(metadata)
 	refresh := metadataString(metadata, "refresh_token")
@@ -78,6 +79,7 @@ func readAntigravityQuota(ctx context.Context, token, projectID string) (Account
 	if summary.status >= 200 && summary.status < 300 {
 		windows, ok := parseAntigravityQuotaSummary(summary.body)
 		if ok {
+			windows = supplementAntigravityPools(ctx, token, windows)
 			return AccountUsage{Windows: windows, Plan: fetchAntigravityPlan(ctx, token)}, summary.status, nil
 		}
 	}
@@ -126,6 +128,34 @@ func readAntigravityQuota(ctx context.Context, token, projectID string) (Account
 		return AccountUsage{}, 0, fmt.Errorf("额度暂时读不到")
 	}
 	return AccountUsage{Plan: plan}, 0, fmt.Errorf("额度响应里没有可用的窗口")
+}
+
+// 摘要按池只报它有的桶，实测账号只返回 3p 桶。缺的 5 小时窗口用模型池补出，
+// 已有窗口的类型不再重复补。可解析但一个窗口都没有的摘要仍是权威结果，停在「暂无额度窗口」。
+func supplementAntigravityPools(ctx context.Context, token string, windows []UsageWindow) []UsageWindow {
+	if len(windows) == 0 {
+		return windows
+	}
+	pooled := make(map[string]UsageWindow, len(windows)+2)
+	for _, window := range windows {
+		pooled[window.Kind] = window
+	}
+	if _, gemini := pooled["gemini_5h"]; gemini {
+		if _, claude := pooled["claude_5h"]; claude {
+			return windows
+		}
+	}
+	models := antigravityPost(ctx, "/v1internal:fetchAvailableModels", token, "antigravity", map[string]any{})
+	if models.status < 200 || models.status >= 300 {
+		return windows
+	}
+	for _, window := range parseAntigravityModelPools(models.body) {
+		if _, seen := pooled[window.Kind]; seen {
+			continue
+		}
+		pooled[window.Kind] = window
+	}
+	return antigravityOrderedWindows(pooled)
 }
 
 func fetchAntigravityPlan(ctx context.Context, token string) string {
@@ -235,7 +265,6 @@ func parseAntigravityQuotaSummary(body []byte) ([]UsageWindow, bool) {
 		return nil, false
 	}
 	pooled := map[string]UsageWindow{}
-	order := []string{"gemini_5h", "gemini_weekly", "claude_5h", "claude_weekly"}
 	ids := map[string]string{
 		"gemini-5h": "gemini_5h", "gemini-weekly": "gemini_weekly",
 		"3p-5h": "claude_5h", "3p-weekly": "claude_weekly",
@@ -261,13 +290,19 @@ func parseAntigravityQuotaSummary(body []byte) ([]UsageWindow, bool) {
 			pooled[kind] = antigravityWindow(kind, fraction, bucket.ResetTime)
 		}
 	}
-	out := make([]UsageWindow, 0, len(order))
-	for _, kind := range order {
+	return antigravityOrderedWindows(pooled), true
+}
+
+var antigravityWindowOrder = []string{"gemini_5h", "gemini_weekly", "claude_5h", "claude_weekly"}
+
+func antigravityOrderedWindows(pooled map[string]UsageWindow) []UsageWindow {
+	out := make([]UsageWindow, 0, len(pooled))
+	for _, kind := range antigravityWindowOrder {
 		if window, found := pooled[kind]; found {
 			out = append(out, window)
 		}
 	}
-	return out, true
+	return out
 }
 
 func parseAntigravityModelPools(body []byte) []UsageWindow {
@@ -292,13 +327,16 @@ func parseAntigravityModelPools(body []byte) []UsageWindow {
 		if json.Unmarshal(raw, &model) != nil || model.IsInternal {
 			continue
 		}
+		modelID := strings.TrimSpace(model.Model)
+		if modelID == "" {
+			modelID = key
+		}
 		label := strings.TrimSpace(model.DisplayName)
 		if label == "" {
 			label = strings.TrimSpace(model.Label)
 		}
-		modelID := strings.TrimSpace(model.Model)
-		if modelID == "" {
-			modelID = key
+		if label == "" {
+			label = strings.TrimSpace(key)
 		}
 		remaining := 0.0
 		reset := ""

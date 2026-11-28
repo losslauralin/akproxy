@@ -89,7 +89,7 @@ func TestFormatAntigravityPlan(t *testing.T) {
 	}
 }
 
-func TestFetchAntigravityLimitsStopsAfterAuthoritativeSummary(t *testing.T) {
+func TestFetchAntigravityLimitsStopsAfterEmptySummary(t *testing.T) {
 	var sawModels bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -110,6 +110,126 @@ func TestFetchAntigravityLimitsStopsAfterAuthoritativeSummary(t *testing.T) {
 	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token"})
 	if err != nil || len(usage.Windows) != 0 || usage.Plan != "Pro" || sawModels {
 		t.Fatalf("usage=%+v err=%v sawModels=%v", usage, err, sawModels)
+	}
+}
+
+func TestFetchAntigravityLimitsFillsGeminiPoolFromModels(t *testing.T) {
+	var modelCalls int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1internal:retrieveUserQuotaSummary":
+			w.Write([]byte(`{"groups":[{"displayName":"Claude and GPT models","buckets":[
+				{"bucketId":"3p-weekly","remainingFraction":1,"resetTime":"2026-07-06T07:00:00Z"},
+				{"bucketId":"3p-5h","remainingFraction":0.4,"resetTime":"2026-07-02T15:30:00Z"}
+			]}]}`))
+		case "/v1internal:fetchAvailableModels":
+			modelCalls++
+			w.Write([]byte(`{"models":{
+				"gemini-3-flash":{"displayName":"Gemini 3 Flash","quotaInfo":{"remainingFraction":1,"resetTime":"2026-07-02T16:00:00Z"}},
+				"gemini-3.8-flash-tiered":{"model":"MODEL_PLACEHOLDER_M322","quotaInfo":{"remainingFraction":0.6,"resetTime":"2026-07-02T16:30:00Z"}},
+				"tab_jump_flash_lite_preview":{"model":"MODEL_PLACEHOLDER_M28","quotaInfo":{"remainingFraction":1}},
+				"claude-opus-5-5-high":{"displayName":"Claude Opus 5.5 (High)","quotaInfo":{"remainingFraction":0.9,"resetTime":"2026-07-02T18:00:00Z"}}
+			}}`))
+		case "/v1internal:loadCodeAssist":
+			w.Write([]byte(`{"paidTier":{"name":"Google AI Pro"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	previous := antigravityQuotaBases
+	antigravityQuotaBases = []string{server.URL}
+	t.Cleanup(func() { antigravityQuotaBases = previous })
+
+	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token"})
+	if err != nil || modelCalls != 1 || usage.Plan != "Pro" {
+		t.Fatalf("usage=%+v err=%v modelCalls=%d", usage, err, modelCalls)
+	}
+	want := []UsageWindow{
+		{Kind: "gemini_5h", Used: 40, ResetsAt: "2026-07-02T16:30:00Z", DurationSeconds: antigravitySessionSeconds},
+		{Kind: "claude_5h", Used: 60, ResetsAt: "2026-07-02T15:30:00Z", DurationSeconds: antigravitySessionSeconds},
+		{Kind: "claude_weekly", Used: 0, ResetsAt: "2026-07-06T07:00:00Z", DurationSeconds: antigravityWeekSeconds},
+	}
+	if len(usage.Windows) != len(want) {
+		t.Fatalf("windows: %+v", usage.Windows)
+	}
+	for i := range want {
+		if usage.Windows[i] != want[i] {
+			t.Fatalf("window %d: got %+v want %+v", i, usage.Windows[i], want[i])
+		}
+	}
+}
+
+func TestFetchAntigravityLimitsDoesNotDuplicateReportedPools(t *testing.T) {
+	var sawModels bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1internal:retrieveUserQuotaSummary":
+			w.Write([]byte(`{"groups":[
+				{"buckets":[{"bucketId":"gemini-5h","remainingFraction":0.75,"resetTime":"2026-07-02T16:00:00Z"}]},
+				{"buckets":[{"bucketId":"3p-5h","remainingFraction":0.4,"resetTime":"2026-07-02T15:30:00Z"}]}
+			]}`))
+		case "/v1internal:loadCodeAssist":
+			w.Write([]byte(`{}`))
+		default:
+			sawModels = true
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	previous := antigravityQuotaBases
+	antigravityQuotaBases = []string{server.URL}
+	t.Cleanup(func() { antigravityQuotaBases = previous })
+
+	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token"})
+	if err != nil || sawModels || len(usage.Windows) != 2 {
+		t.Fatalf("usage=%+v err=%v sawModels=%v", usage, err, sawModels)
+	}
+	if usage.Windows[0].Kind != "gemini_5h" || usage.Windows[1].Kind != "claude_5h" {
+		t.Fatalf("windows: %+v", usage.Windows)
+	}
+}
+
+func TestFetchAntigravityLimitsKeepsSummaryWhenModelsFail(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1internal:retrieveUserQuotaSummary":
+			w.Write([]byte(`{"groups":[{"buckets":[{"bucketId":"3p-5h","remainingFraction":0.4}]}]}`))
+		case "/v1internal:fetchAvailableModels":
+			http.Error(w, "no", http.StatusInternalServerError)
+		case "/v1internal:loadCodeAssist":
+			w.Write([]byte(`{}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	previous := antigravityQuotaBases
+	antigravityQuotaBases = []string{server.URL}
+	t.Cleanup(func() { antigravityQuotaBases = previous })
+
+	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token"})
+	if err != nil || len(usage.Windows) != 1 || usage.Windows[0].Kind != "claude_5h" || usage.Windows[0].Used != 60 {
+		t.Fatalf("usage=%+v err=%v", usage, err)
+	}
+}
+
+func TestFetchAntigravityLimitsReportsNoWindowsWhenBothPathsFail(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1internal:loadCodeAssist" {
+			w.Write([]byte(`{}`))
+			return
+		}
+		http.Error(w, "no", http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	previous := antigravityQuotaBases
+	antigravityQuotaBases = []string{server.URL}
+	t.Cleanup(func() { antigravityQuotaBases = previous })
+
+	usage, err := fetchAntigravityLimits(t.Context(), map[string]any{"access_token": "token"})
+	if err == nil || err.Error() != "额度响应里没有可用的窗口" || len(usage.Windows) != 0 {
+		t.Fatalf("usage=%+v err=%v", usage, err)
 	}
 }
 
