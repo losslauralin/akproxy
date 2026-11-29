@@ -93,7 +93,7 @@ Command Code 曾列入上面的中转与聚合平台排除清单，现改为入�
 | 32 | `groq` | Groq | 无（固定端点） | `openai-compatibility` |
 | 33 | `ollama-cloud` | Ollama Cloud | 无（固定端点） | `openai-compatibility` |
 | 34 | `nous` | Nous Portal | 无（固定端点） | `openai-compatibility` |
-| 35 | `openai-compatible` | OpenAI 兼容 | 无（端点由用户填写） | `openai-compatibility` |
+| 35 | `openai-compatible` | OpenAI Compatible | 无（端点由用户填写） | `openai-compatibility` |
 
 ### OpenAI 兼容（用户填写端点）
 

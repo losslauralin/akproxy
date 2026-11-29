@@ -42,6 +42,7 @@ import {
   parseManualModelInput,
   presetIcon,
   presetLineRoutes,
+  presetNameSource,
   validateNewApiKey,
 } from "@/features/preset-meta";
 import { PresetVendorCard } from "@/features/preset-vendor-card";
@@ -366,7 +367,7 @@ export const ApiKeyPresetsPage: FC = () => {
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="flex min-w-0 items-center gap-2">
                                     <Icon size={16} />
-                                    <span className="truncate">{preset.name}</span>
+                                    <span className="truncate">{t(presetNameSource(preset))}</span>
                                   </span>
                                   {added ? (
                                     <Badge variant="secondary" size="sm">
@@ -395,7 +396,7 @@ export const ApiKeyPresetsPage: FC = () => {
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="flex min-w-0 items-center gap-2">
                                     <Icon size={16} />
-                                    <span className="truncate">{preset.name}</span>
+                                    <span className="truncate">{t(presetNameSource(preset))}</span>
                                   </span>
                                   {added ? (
                                     <Badge variant="secondary" size="sm">

@@ -89,6 +89,7 @@ export {
   normalizeBaseUrl,
   parseManualModelInput,
   presetLineRoutes,
+  presetNameSource,
   presetSearchText,
   validateNewApiKey,
   type BaseUrlIssue,

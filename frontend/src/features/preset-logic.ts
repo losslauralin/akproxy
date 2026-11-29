@@ -46,11 +46,26 @@ const searchAliases: Record<string, string[]> = {
   nous: ["nous", "hermes", "portal"],
 };
 
+/**
+ * Names the registry does not own as vendor brands, keyed by preset id. The
+ * registry stores an English name for every preset; the one entry that is not
+ * a brand is rendered in the interface language instead. Callers wrap the
+ * result in t().
+ */
+const nameSources: Record<string, string> = {
+  "openai-compatible": "OpenAI 兼容",
+};
+
+export function presetNameSource(preset: { presetId: string; name: string }): string {
+  return nameSources[preset.presetId] ?? preset.name;
+}
+
 export function presetSearchText(preset: { presetId: string; name: string; group: string }): string {
   const aliases = searchAliases[preset.presetId] ?? [];
   const groupText =
     preset.group === "subscription" ? "订阅 套餐 subscription plan" : "按量 metered pay as you go";
-  return `${preset.name} ${preset.presetId} ${aliases.join(" ")} ${groupText}`.toLowerCase();
+  const names = [preset.name, presetNameSource(preset)];
+  return `${names.join(" ")} ${preset.presetId} ${aliases.join(" ")} ${groupText}`.toLowerCase();
 }
 
 export function matchesPresetQuery(

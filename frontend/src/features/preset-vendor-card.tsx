@@ -43,6 +43,7 @@ import {
   normalizeBaseUrl,
   presetIcon,
   presetLineRoutes,
+  presetNameSource,
   validateNewApiKey,
 } from "@/features/preset-meta";
 import {
@@ -171,7 +172,7 @@ export const PresetVendorCard: FC<{
       setConfirmDeleteVendor(false);
       setConfirmDeleteLastKey(null);
       await syncAfterWrite();
-      toastManager.add({ title: t("已删除 {name}", { name: preset.name }), type: "success" });
+      toastManager.add({ title: t("已删除 {name}", { name: t(presetNameSource(preset)) }), type: "success" });
     },
     onError: handleWriteError,
   });
@@ -306,7 +307,7 @@ export const PresetVendorCard: FC<{
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <CardTitle className="truncate text-base">{preset.name}</CardTitle>
+                <CardTitle className="truncate text-base">{t(presetNameSource(preset))}</CardTitle>
                 <Badge variant="secondary" size="sm">
                   {preset.group === "subscription" ? t("订阅 / 套餐") : t("按量厂商")}
                 </Badge>
@@ -672,11 +673,11 @@ export const PresetVendorCard: FC<{
       <AlertDialog open={confirmDeleteVendor} onOpenChange={setConfirmDeleteVendor}>
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("删除 {name}？", { name: preset.name })}</AlertDialogTitle>
+            <AlertDialogTitle>{t("删除 {name}？", { name: t(presetNameSource(preset)) })}</AlertDialogTitle>
             <AlertDialogDescription>
               {t(
                 "{name} 将从 config.yaml 中移除。正在运行的服务会通过热重载停止使用它；你在 config.yaml 中手写的其他条目不会受影响。",
-                { name: preset.name },
+                { name: t(presetNameSource(preset)) },
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -706,7 +707,7 @@ export const PresetVendorCard: FC<{
             <AlertDialogDescription>
               {t(
                 "这是 {name} 的最后一把 key。删除后会一并移除该厂商条目，正在运行的服务将停止使用它。",
-                { name: preset.name },
+                { name: t(presetNameSource(preset)) },
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -337,8 +337,11 @@ var all = []Preset{
 	//
 	// openai-compatible is the one preset with no endpoint of its own: a relay,
 	// a self-hosted gateway, or any other service that speaks OpenAI's API on a
-	// base URL the user types. Its single variant is empty on purpose.
-	{ID: "openai-compatible", Name: "OpenAI 兼容", Group: GroupMetered, Partition: PartitionOpenAI,
+	// base URL the user types. Its single variant is empty on purpose. The name
+	// is not a vendor brand, so the renderer localizes it by preset id instead
+	// of showing this string: "OpenAI 兼容" in Chinese, "OpenAI Compatible" in
+	// English.
+	{ID: "openai-compatible", Name: "OpenAI Compatible", Group: GroupMetered, Partition: PartitionOpenAI,
 		UserURL: true, Variants: []Variant{{}}},
 	{ID: "anthropic", Name: "Anthropic", Group: GroupMetered, Partition: PartitionClaude, Variants: []Variant{
 		{BaseURL: "https://api.anthropic.com", Catalog: "anthropic"},

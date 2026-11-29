@@ -15,7 +15,7 @@ Out of scope until explicitly specified: anything not yet accepted in a PRD.
 - **服务**: 本应用启动的 HTTP 代理进程内服务。
 - **上游**: Codex、Grok、Claude、Gemini、Kimi、Devin、Meta（浏览器登录上游），以及「API key」页收录的 35 项预设上游。
 - **API key 预设**: 应用内置的 35 项直连与订阅套餐厂商配置模板（含固定端点、可选区域/套餐变体与默认模型目录），用于通过 API key 接入上游。
-- **OpenAI 兼容预设**: 35 项预设中唯一不带端点的一项（ID `openai-compatible`）。它的 base URL 由用户在卡片里填写并校验后写入 `config.yaml`，模型清单由用户手填或在线拉取；其余 34 项的端点只读。
+- **OpenAI 兼容预设**: 35 项预设中唯一不带端点的一项（ID `openai-compatible`）。它的 base URL 由用户在卡片里填写并校验后写入 `config.yaml`，模型清单由用户手填或在线拉取；其余 34 项的端点只读。它的显示名跟随界面语言：中文「OpenAI 兼容」，英文「OpenAI Compatible」；其余 34 项显示厂商原名，不随界面语言变化。
 - **线路**: 上游服务一个模型所用的单一线上协议端点，取 `/chat/completions`、`/responses`、`/messages` 三者之一；上游自己的模型列表用 `supported_endpoints` 说明每个模型服务哪几条。
 - **线路表**: 模型 ID 到它所服务线路集合的映射。预设可自带内置线路表，在线刷新会更新它并存进 `presets.json`。
 - **多分区预设**: 同一厂商在不同 base URL 上服务不同线路的预设（当前仅 `command-code`）。它同时写入 `openai-compatibility` 与 `claude-api-key`，两侧模型集合按线路互不重叠。

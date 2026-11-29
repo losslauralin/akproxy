@@ -10,7 +10,8 @@
 
 ## 决定
 
-- 注册表新增一项 `openai-compatible`（显示名「OpenAI 兼容」，分区 `openai-compatibility`，按量分组），用 `Preset.UserURL` 标记，变体的 `BaseURL` 为空。
+- 注册表新增一项 `openai-compatible`（分区 `openai-compatibility`，按量分组），用 `Preset.UserURL` 标记，变体的 `BaseURL` 为空。
+- 显示名不进注册表：这一项不是厂商品牌，其余 34 项都是英文厂商名。注册表只存英文名 `OpenAI Compatible`，界面层用 `presetNameSource` 按预设 ID 换成当前语言的翻译源串（中文「OpenAI 兼容」、英文「OpenAI Compatible」），其余 34 项原样显示注册表名称。这样注册表里不出现任何语言的界面文案，切换界面语言也不需要改注册表或重启。
 - 端点来源收在一处：`Preset.Endpoint(variant, typed)` 对内置预设返回变体地址、对 `UserURL` 预设返回 `NormalizeBaseURL(typed)`。`ApplyPresetCard`、`ProbePresetModels` 都经这个函数取地址，不再各自判断。
 - 校验在库代码里（`internal/presets/endpoint.go`）：只收 http/https、必须有主机名、拒绝 URL 内嵌凭据、拒绝查询参数与片段，写入前去尾斜杠。
 - `http`、`127.0.0.1`、本机名和内网地址都允许：本机网关是常规用法，不设 https-only。

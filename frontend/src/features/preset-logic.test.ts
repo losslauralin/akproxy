@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
+import { translate } from "../lib/i18n.ts";
 import {
   canRemovePresetModel,
   countModelsByLine,
@@ -10,9 +11,23 @@ import {
   matchesPresetQuery,
   parseManualModelInput,
   presetLineRoutes,
+  presetNameSource,
   validateNewApiKey,
   type PresetLine,
 } from "./preset-logic.ts";
+
+test("the custom-endpoint preset is named in the interface language, vendor names are not", () => {
+  const compatible = { presetId: "openai-compatible", name: "OpenAI Compatible" };
+  const deepseek = { presetId: "deepseek", name: "DeepSeek" };
+
+  assert.equal(translate(presetNameSource(compatible), "zh-CN"), "OpenAI 兼容");
+  assert.equal(translate(presetNameSource(compatible), "en"), "OpenAI Compatible");
+  assert.equal(translate(presetNameSource(deepseek), "zh-CN"), "DeepSeek");
+  assert.equal(translate(presetNameSource(deepseek), "en"), "DeepSeek");
+
+  assert.equal(matchesPresetQuery(compatible, "openai compatible"), true);
+  assert.equal(matchesPresetQuery(compatible, "兼容"), true);
+});
 
 test("matchesPresetQuery matches display name, id, Chinese aliases, and group labels", () => {
   const zhipu = { presetId: "zhipu", name: "Zhipu GLM", group: "subscription" };
