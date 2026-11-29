@@ -3,6 +3,7 @@ import AnthropicMono from "@lobehub/icons/es/Anthropic/components/Mono";
 import BaiduCloudColor from "@lobehub/icons/es/BaiduCloud/components/Color";
 import BailianColor from "@lobehub/icons/es/Bailian/components/Color";
 import ClineMono from "@lobehub/icons/es/Cline/components/Mono";
+import CommandCodeColor from "@lobehub/icons/es/CommandCode/components/Color";
 import DeepSeekColor from "@lobehub/icons/es/DeepSeek/components/Color";
 import GeminiColor from "@lobehub/icons/es/Gemini/components/Color";
 import GroqMono from "@lobehub/icons/es/Groq/components/Mono";
@@ -23,16 +24,13 @@ import XAIMono from "@lobehub/icons/es/XAI/components/Mono";
 import XiaomiMiMoMono from "@lobehub/icons/es/XiaomiMiMo/components/Mono";
 import ZAIMono from "@lobehub/icons/es/ZAI/components/Mono";
 import ZhipuColor from "@lobehub/icons/es/Zhipu/components/Color";
-import { KeyIcon, PlugsConnectedIcon, TerminalWindowIcon } from "@phosphor-icons/react";
+import { KeyIcon, PlugsConnectedIcon } from "@phosphor-icons/react";
 import { createElement, type FC } from "react";
 
 export type PresetIconComponent = FC<{ size?: number }>;
 
 const FallbackPresetIcon: PresetIconComponent = ({ size = 16 }) =>
   createElement(KeyIcon, { size, weight: "duotone" });
-
-const CommandCodeIcon: PresetIconComponent = ({ size = 16 }) =>
-  createElement(TerminalWindowIcon, { size, weight: "duotone" });
 
 const OpenAICompatibleIcon: PresetIconComponent = ({ size = 16 }) =>
   createElement(PlugsConnectedIcon, { size, weight: "duotone" });
@@ -58,7 +56,7 @@ const presetIcons: Record<string, PresetIconComponent> = {
   longcat: LongCatColor,
   "opencode-go": OpenCodeMono,
   clinepass: ClineMono,
-  "command-code": CommandCodeIcon,
+  "command-code": CommandCodeColor,
   "openai-compatible": OpenAICompatibleIcon,
   anthropic: AnthropicMono,
   openai: OpenAIMono,
