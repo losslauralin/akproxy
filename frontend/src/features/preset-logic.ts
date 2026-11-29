@@ -30,6 +30,7 @@ const searchAliases: Record<string, string[]> = {
   "opencode-go": ["opencode", "go"],
   clinepass: ["cline", "cline-pass"],
   "command-code": ["command", "code", "commandcode", "cc", "relay", "多线路"],
+  "openai-compatible": ["openai", "兼容", "compatible", "自建", "中转", "relay", "new-api", "one-api", "siliconflow"],
   anthropic: ["claude", "anthropic", "克劳德"],
   openai: ["chatgpt", "gpt", "openai"],
   google: ["gemini", "谷歌", "google"],
@@ -62,6 +63,60 @@ export function matchesPresetQuery(
   }
   const haystack = presetSearchText(preset);
   return tokens.every((token) => haystack.includes(token));
+}
+
+export type BaseUrlIssue = "empty" | "scheme" | "host" | "credentials" | "query";
+
+/**
+ * Mirrors the backend's endpoint checks so the form answers before a round trip.
+ * http and private addresses are allowed on purpose: a gateway on the local
+ * network is the ordinary case.
+ */
+export function checkBaseUrl(raw: string): BaseUrlIssue | null {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return "empty";
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return "scheme";
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return "scheme";
+  }
+  if (!parsed.hostname) {
+    return "host";
+  }
+  if (parsed.username || parsed.password) {
+    return "credentials";
+  }
+  if (parsed.search || parsed.hash) {
+    return "query";
+  }
+  return null;
+}
+
+/** The source message for an endpoint issue; the page passes it through t(). */
+export function baseUrlIssueMessage(issue: BaseUrlIssue): string {
+  switch (issue) {
+    case "empty":
+      return "请填写端点地址";
+    case "host":
+      return "端点地址缺少主机名";
+    case "credentials":
+      return "端点地址不能包含用户名或密码";
+    case "query":
+      return "端点地址不能带查询参数或片段";
+    default:
+      return "端点地址需要以 http:// 或 https:// 开头";
+  }
+}
+
+/** Trims the endpoint and drops trailing slashes, as config.yaml stores it. */
+export function normalizeBaseUrl(raw: string): string {
+  return raw.trim().replace(/\/+$/, "");
 }
 
 export function parseManualModelInput(raw: string): string[] {

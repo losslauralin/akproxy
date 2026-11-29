@@ -34,7 +34,11 @@ import {
 } from "@/components/ui/select";
 import { toastManager } from "@/components/ui/toast";
 import {
+  type BaseUrlIssue,
+  baseUrlIssueMessage,
+  checkBaseUrl,
   matchesPresetQuery,
+  normalizeBaseUrl,
   parseManualModelInput,
   presetIcon,
   presetLineRoutes,
@@ -85,6 +89,7 @@ export const ApiKeyPresetsPage: FC = () => {
   const [selectedVariantId, setSelectedVariantId] = useState<string>("");
   const [selectedAddLine, setSelectedAddLine] = useState<PresetLine | null>(null);
   const [apiKeyInput, setApiKeyInput] = useState("");
+  const [baseUrlInput, setBaseUrlInput] = useState("");
   const [showInputKey, setShowInputKey] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [needsManualModels, setNeedsManualModels] = useState(false);
@@ -142,6 +147,8 @@ export const ApiKeyPresetsPage: FC = () => {
     ? activeAddRoute.baseUrl
     : (activeVariant?.baseUrl ?? "");
 
+  const userUrl = selectedPreset?.userUrl === true;
+
   function selectPreset(preset: PresetInfo) {
     setSelectedPresetId(preset.presetId);
     setSelectedVariantId(preset.variants[0]?.id ?? "");
@@ -151,6 +158,11 @@ export const ApiKeyPresetsPage: FC = () => {
     setFormError(null);
     setNeedsManualModels(false);
     setManualModelsInput("");
+    setBaseUrlInput("");
+  }
+
+  function baseUrlIssueText(issue: BaseUrlIssue): string {
+    return t(baseUrlIssueMessage(issue));
   }
 
   const submitPreset = useMutation({
@@ -165,6 +177,16 @@ export const ApiKeyPresetsPage: FC = () => {
       }
       if (issue === "duplicate") {
         throw new Error("同一厂商的 API key 不能重复");
+      }
+
+      const endpoint = selectedPreset.userUrl
+        ? normalizeBaseUrl(baseUrlInput)
+        : activeVariant.baseUrl;
+      if (selectedPreset.userUrl && !existingCard) {
+        const issue = checkBaseUrl(baseUrlInput);
+        if (issue) {
+          throw new Error(baseUrlIssueText(issue));
+        }
       }
 
       if (existingCard) {
@@ -182,10 +204,12 @@ export const ApiKeyPresetsPage: FC = () => {
           throw new Error("至少输入一个模型 ID");
         }
       } else {
-        try {
-          models = await api.presetModels(selectedPreset.presetId, activeVariant.id);
-        } catch {
-          models = [];
+        if (!selectedPreset.userUrl) {
+          try {
+            models = await api.presetModels(selectedPreset.presetId, activeVariant.id);
+          } catch {
+            models = [];
+          }
         }
 
         if (models.length === 0) {
@@ -194,6 +218,7 @@ export const ApiKeyPresetsPage: FC = () => {
               selectedPreset.presetId,
               activeVariant.id,
               trimmedKey,
+              endpoint,
             );
           } catch (probeError) {
             setNeedsManualModels(true);
@@ -213,7 +238,7 @@ export const ApiKeyPresetsPage: FC = () => {
       await api.savePreset({
         presetId: selectedPreset.presetId,
         variantId: activeVariant.id,
-        baseUrl: activeVariant.baseUrl,
+        baseUrl: endpoint,
         apiKeys: [trimmedKey],
         models,
       });
@@ -243,7 +268,8 @@ export const ApiKeyPresetsPage: FC = () => {
       if (
         !message.includes("API key") &&
         !message.includes("模型 ID") &&
-        !message.includes("内置模型清单")
+        !message.includes("内置模型清单") &&
+        !message.includes("端点地址")
       ) {
         toastManager.add({ title: message, type: "error" });
       }
@@ -263,6 +289,13 @@ export const ApiKeyPresetsPage: FC = () => {
       setFormError(t("同一厂商的 API key 不能重复"));
       return;
     }
+    if (selectedPreset.userUrl && !existingCard) {
+      const addressIssue = checkBaseUrl(baseUrlInput);
+      if (addressIssue) {
+        setFormError(baseUrlIssueText(addressIssue));
+        return;
+      }
+    }
     if (needsManualModels && parseManualModelInput(manualModelsInput).length === 0) {
       setFormError(t("至少输入一个模型 ID"));
       return;
@@ -276,7 +309,9 @@ export const ApiKeyPresetsPage: FC = () => {
       <div>
         <h1 className="text-xl font-semibold">{t("API key")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {t("选择内置预设厂商并填写 API key，写入后立即生效，运行中自动热重载。")}
+          {t(
+            "选择内置预设厂商并填写 API key，写入后立即生效，运行中自动热重载。中转或自建网关请选「OpenAI 兼容」并填写端点地址。",
+          )}
         </p>
       </div>
 
@@ -407,6 +442,36 @@ export const ApiKeyPresetsPage: FC = () => {
                       ))}
                     </SelectPopup>
                   </Select>
+                </Field>
+              ) : userUrl ? (
+                <Field className="min-w-0 sm:col-span-2">
+                  <FieldLabel>{t("端点地址")}</FieldLabel>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="url"
+                      inputMode="url"
+                      spellCheck={false}
+                      className="flex-1 font-mono"
+                      value={baseUrlInput}
+                      placeholder="https://relay.example.com/v1"
+                      disabled={!!existingCard || submitPreset.isPending}
+                      aria-invalid={formError?.includes("端点地址") ? true : undefined}
+                      onChange={(event) => {
+                        setBaseUrlInput(event.target.value);
+                        if (formError) setFormError(null);
+                      }}
+                    />
+                    <Badge variant="outline" size="sm" className="shrink-0">
+                      {t("OpenAI 兼容")}
+                    </Badge>
+                  </div>
+                  <FieldDescription>
+                    {existingCard
+                      ? t("已添加的卡片请在上方卡片里修改端点地址。")
+                      : t(
+                          "填写上游的 OpenAI 兼容端点，例如 https://relay.example.com/v1。支持 http 与本机、内网地址；末尾斜杠会自动去掉。",
+                        )}
+                  </FieldDescription>
                 </Field>
               ) : (
                 <Field className="min-w-0 sm:col-span-2">
@@ -581,7 +646,7 @@ export const ApiKeyPresetsPage: FC = () => {
             <EmptyTitle>{t("还没有已添加的预设厂商")}</EmptyTitle>
             <EmptyDescription>
               {t("从上方 {count} 项内置预设中选择厂商并填写 API key，即可直接接入本机代理。", {
-                count: catalog.length || 34,
+                count: catalog.length || 35,
               })}
             </EmptyDescription>
           </EmptyHeader>

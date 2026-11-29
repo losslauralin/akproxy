@@ -346,6 +346,10 @@ func TestEveryPresetWritesIntoItsOwnPartition(t *testing.T) {
 			t.Fatalf("preset %s: %v", preset.ID, err)
 		}
 		card := PresetCard{PresetID: preset.ID, VariantID: preset.DefaultVariant().ID, APIKeys: []string{"sk-" + preset.ID}, Models: models}
+		if preset.UserURL {
+			// The one preset with no fixed endpoint needs one typed in.
+			card.BaseURL = "https://relay.example.com/v1"
+		}
 		if err := runtime.SavePreset(card); err != nil {
 			t.Fatalf("preset %s: %v", preset.ID, err)
 		}
@@ -354,17 +358,17 @@ func TestEveryPresetWritesIntoItsOwnPartition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cards) != 34 {
-		t.Fatalf("cards = %d, want 34", len(cards))
+	if len(cards) != 35 {
+		t.Fatalf("cards = %d, want 35", len(cards))
 	}
 	after := readFile(t, paths.Config)
 	for name, block := range map[string]string{"my-relay": handWrittenRelay, "kimi-ai": handWrittenLegacy, "claude": handWrittenClaude} {
 		if !strings.Contains(after, block) {
-			t.Fatalf("writing all 34 presets changed the hand-written %s entry", name)
+			t.Fatalf("writing all 35 presets changed the hand-written %s entry", name)
 		}
 	}
-	if got := strings.Count(after, "name: akproxy-preset:") + strings.Count(after, `name: "akproxy-preset:`); got != 33 {
-		t.Fatalf("config.yaml holds %d prefixed openai-compatibility entries, want 33", got)
+	if got := strings.Count(after, "name: akproxy-preset:") + strings.Count(after, `name: "akproxy-preset:`); got != 34 {
+		t.Fatalf("config.yaml holds %d prefixed openai-compatibility entries, want 34", got)
 	}
 	native := ReadPresetIndex(paths.Root).Presets["anthropic"]
 	if native.Partition != presets.PartitionClaude || len(native.APIKeys) != 1 {
@@ -533,16 +537,19 @@ func TestPresetIndexSurvivesADamagedFile(t *testing.T) {
 
 func TestPresetCatalogListsEveryPresetWithItsEndpoints(t *testing.T) {
 	catalog := presetCatalog()
-	if len(catalog) != 34 {
-		t.Fatalf("catalog holds %d presets, want 34", len(catalog))
+	if len(catalog) != 35 {
+		t.Fatalf("catalog holds %d presets, want 35", len(catalog))
 	}
 	for _, info := range catalog {
 		if len(info.Variants) == 0 {
 			t.Fatalf("preset %q has no endpoint row", info.PresetID)
 		}
 		for _, variant := range info.Variants {
-			if variant.BaseURL == "" {
+			if variant.BaseURL == "" && !info.UserURL {
 				t.Fatalf("preset %q variant %q has no base url", info.PresetID, variant.ID)
+			}
+			if variant.BaseURL != "" && info.UserURL {
+				t.Fatalf("preset %q takes its endpoint from the user but lists %q", info.PresetID, variant.BaseURL)
 			}
 		}
 	}
@@ -570,7 +577,7 @@ func TestProbePresetModelsFetchesWithoutWritingConfig(t *testing.T) {
 		}),
 	}
 	before := readFile(t, paths.Config)
-	models, err := runtime.ProbePresetModels("nous", "", "sk-nous-probe")
+	models, err := runtime.ProbePresetModels("nous", "", "sk-nous-probe", "")
 	if err != nil {
 		t.Fatalf("ProbePresetModels: %v", err)
 	}

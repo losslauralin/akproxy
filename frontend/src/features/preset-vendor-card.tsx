@@ -35,9 +35,12 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { toastManager } from "@/components/ui/toast";
 import {
+  baseUrlIssueMessage,
   canRemovePresetModel,
+  checkBaseUrl,
   countModelsByLine,
   filterModelsByLine,
+  normalizeBaseUrl,
   presetIcon,
   presetLineRoutes,
   validateNewApiKey,
@@ -72,6 +75,7 @@ export const PresetVendorCard: FC<{
   const Icon = presetIcon(preset.presetId);
   const currentVariant = resolveVariant(preset, card);
   const hasVariants = preset.variants.length > 1;
+  const userUrl = preset.userUrl === true;
   const noList = currentVariant?.noList === true;
   const onlyPrefix = currentVariant?.only ?? "";
 
@@ -97,6 +101,8 @@ export const PresetVendorCard: FC<{
   const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
   const [newKeyInput, setNewKeyInput] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
+  const [endpointInput, setEndpointInput] = useState(card.baseUrl);
+  const [endpointError, setEndpointError] = useState<string | null>(null);
   const [newModelInput, setNewModelInput] = useState("");
   const [modelError, setModelError] = useState<string | null>(null);
   const [confirmDeleteVendor, setConfirmDeleteVendor] = useState(false);
@@ -122,6 +128,27 @@ export const PresetVendorCard: FC<{
     },
     onError: handleWriteError,
   });
+
+  function handleSaveEndpoint(event: FormEvent) {
+    event.preventDefault();
+    const issue = checkBaseUrl(endpointInput);
+    if (issue) {
+      setEndpointError(t(baseUrlIssueMessage(issue)));
+      return;
+    }
+    const next = normalizeBaseUrl(endpointInput);
+    setEndpointError(null);
+    if (next === card.baseUrl) return;
+    saveCard.mutate(
+      { ...card, baseUrl: next },
+      {
+        onSuccess: () => {
+          setEndpointInput(next);
+          toastManager.add({ title: t("已更新端点地址"), type: "success" });
+        },
+      },
+    );
+  }
 
   const switchVariant = useMutation({
     mutationFn: (variantId: string) => api.setPresetVariant(card.presetId, variantId),
@@ -289,7 +316,7 @@ export const PresetVendorCard: FC<{
                   "mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground",
                   activeRoute && "flex-wrap gap-y-1",
                 )}
-                data-slot="preset-readonly-endpoint"
+                data-slot={userUrl ? "preset-endpoint" : "preset-readonly-endpoint"}
                 data-endpoint-base={displayBaseUrl}
                 data-endpoint-path={activeRoute?.path ?? ""}
               >
@@ -312,6 +339,10 @@ export const PresetVendorCard: FC<{
                       {activeRoute.path}
                     </Badge>
                   </>
+                ) : userUrl ? (
+                  <span className="min-w-0 break-all font-mono leading-4" title={displayBaseUrl}>
+                    {displayBaseUrl}
+                  </span>
                 ) : (
                   <>
                     <LockSimpleIcon size={12} className="shrink-0" aria-hidden="true" />
@@ -452,6 +483,52 @@ export const PresetVendorCard: FC<{
           </div>
 
           <Separator />
+
+          {/* Endpoint editor: the one preset whose base URL the user owns. */}
+          {userUrl ? (
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                {t("端点地址")}
+              </span>
+              <form onSubmit={handleSaveEndpoint} className="flex items-center gap-2">
+                <Input
+                  type="url"
+                  inputMode="url"
+                  spellCheck={false}
+                  size="sm"
+                  className="flex-1 font-mono"
+                  value={endpointInput}
+                  placeholder="https://relay.example.com/v1"
+                  disabled={busy}
+                  aria-invalid={endpointError ? true : undefined}
+                  data-slot="preset-endpoint-input"
+                  onChange={(event) => {
+                    setEndpointInput(event.target.value);
+                    if (endpointError) setEndpointError(null);
+                  }}
+                />
+                <Button
+                  type="submit"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || endpointInput.trim() === card.baseUrl}
+                >
+                  {t("保存端点")}
+                </Button>
+              </form>
+              {endpointError ? (
+                <p role="alert" className="text-xs text-destructive-foreground">
+                  {endpointError}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {t("保存后写入 config.yaml 的 base-url，运行中的服务会热重载。")}
+                </p>
+              )}
+            </div>
+          ) : null}
+
+          {userUrl ? <Separator /> : null}
 
           {/* Multi-route switcher (only for presets with extraRoutes, e.g. Command Code) */}
           {routes.length > 0 && activeRoute ? (

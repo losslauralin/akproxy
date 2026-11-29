@@ -127,6 +127,12 @@ export interface PresetInfo {
      * of its own, beside the variants above.
      */
     "extraRoutes"?: PresetRouteInfo[] | null;
+
+    /**
+     * UserURL marks the preset whose endpoint the user types: the page shows an
+     * address field instead of the read-only endpoint.
+     */
+    "userUrl": boolean;
 }
 
 /**

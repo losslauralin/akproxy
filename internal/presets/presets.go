@@ -1,9 +1,11 @@
 // Package presets holds the API key presets: their fixed endpoints, the
 // models.dev catalog keys behind them, and the model lists they start with.
 //
-// A preset never carries a user-editable URL. A preset with more than one
-// variant (a plan beside pay as you go, a region beside another) picks its
-// endpoint from that closed list alone.
+// A preset carries a fixed endpoint. A preset with more than one variant (a
+// plan beside pay as you go, a region beside another) picks its endpoint from
+// that closed list alone. The single exception is openai-compatible, whose
+// variants hold no URL at all: the user types the address and the stored card
+// carries it.
 package presets
 
 import "strings"
@@ -78,6 +80,9 @@ type Preset struct {
 	// models are not in models.dev, so that the per-model line table for
 	// ExtraRoutes can be generated from it. Empty when the preset has none.
 	ModelLinesSource string
+	// UserURL marks the one preset whose endpoint the user types. Its variants
+	// carry no BaseURL, so the endpoint comes from the stored card instead.
+	UserURL bool
 }
 
 // ExtraRoute returns the preset's route into this partition.
@@ -98,6 +103,15 @@ func (p Preset) Partitions() []Partition {
 		out = append(out, route.Partition)
 	}
 	return out
+}
+
+// Endpoint returns the base URL a card writes: the address the user typed on a
+// UserURL preset, the variant's fixed endpoint on every other preset.
+func (p Preset) Endpoint(variant Variant, typed string) (string, error) {
+	if !p.UserURL {
+		return variant.BaseURL, nil
+	}
+	return NormalizeBaseURL(typed)
 }
 
 // DefaultVariant is the endpoint a preset starts on.
@@ -320,6 +334,12 @@ var all = []Preset{
 	},
 
 	// Vendors billed by usage.
+	//
+	// openai-compatible is the one preset with no endpoint of its own: a relay,
+	// a self-hosted gateway, or any other service that speaks OpenAI's API on a
+	// base URL the user types. Its single variant is empty on purpose.
+	{ID: "openai-compatible", Name: "OpenAI 兼容", Group: GroupMetered, Partition: PartitionOpenAI,
+		UserURL: true, Variants: []Variant{{}}},
 	{ID: "anthropic", Name: "Anthropic", Group: GroupMetered, Partition: PartitionClaude, Variants: []Variant{
 		{BaseURL: "https://api.anthropic.com", Catalog: "anthropic"},
 	}},

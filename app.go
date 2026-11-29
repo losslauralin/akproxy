@@ -286,11 +286,13 @@ func (a *App) PresetModels(presetID, variantID string) ([]string, error) {
 }
 
 // ProbePresetModels fetches models online with a key before saving a preset.
-func (a *App) ProbePresetModels(presetID, variantID, apiKey string) ([]string, error) {
+// baseURL is the endpoint the user typed on an OpenAI-compatible card and is
+// empty everywhere else.
+func (a *App) ProbePresetModels(presetID, variantID, apiKey, baseURL string) ([]string, error) {
 	if err := a.ready(); err != nil {
 		return nil, err
 	}
-	return a.desktop.ProbePresetModels(presetID, variantID, apiKey)
+	return a.desktop.ProbePresetModels(presetID, variantID, apiKey, baseURL)
 }
 
 // SavePreset writes one preset card to config.yaml.

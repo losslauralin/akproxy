@@ -69,7 +69,10 @@ func (r *Runtime) SetPresetVariant(presetID, variantID string) (PresetCard, erro
 		return PresetCard{}, fmt.Errorf("这个厂商还没有添加")
 	}
 	card.VariantID = variantID
-	card.BaseURL = variant.BaseURL
+	if !preset.UserURL {
+		// A user-typed endpoint stays what the user typed.
+		card.BaseURL = variant.BaseURL
+	}
 	if models, err := presets.InitialModels(preset, variantID); err == nil {
 		card.Models = models
 	}
@@ -93,8 +96,10 @@ func (r *Runtime) DeletePreset(presetID string) error {
 
 // ProbePresetModels asks the vendor for its current model list with a key the
 // user is about to save, without modifying config.yaml. Used for presets that
-// have no built-in static list or embedded catalog entry (such as nous).
-func (r *Runtime) ProbePresetModels(presetID, variantID, apiKey string) ([]string, error) {
+// have no built-in static list, no embedded catalog entry (such as nous), or an
+// endpoint the user has not saved yet: baseURL is that typed address, and every
+// other preset ignores it in favour of its own fixed variant.
+func (r *Runtime) ProbePresetModels(presetID, variantID, apiKey, baseURL string) ([]string, error) {
 	presetID = strings.TrimSpace(presetID)
 	variantID = strings.TrimSpace(variantID)
 	preset, ok := presets.Lookup(presetID)
@@ -108,6 +113,10 @@ func (r *Runtime) ProbePresetModels(presetID, variantID, apiKey string) ([]strin
 	if variant.NoList {
 		return nil, presets.ErrNoList
 	}
+	target, err := preset.Endpoint(variant, baseURL)
+	if err != nil {
+		return nil, err
+	}
 	cfg, err := loadConfig(r.paths.Config)
 	if err != nil {
 		return nil, err
@@ -120,7 +129,7 @@ func (r *Runtime) ProbePresetModels(presetID, variantID, apiKey string) ([]strin
 	if client.HTTP == nil {
 		client.HTTP = http.DefaultTransport
 	}
-	return client.Models(context.Background(), protocol, variant, variant.BaseURL, apiKey, cfg.ProxyURL)
+	return client.Models(context.Background(), protocol, variant, target, apiKey, cfg.ProxyURL)
 }
 
 // RefreshPresetModels asks the vendor for its current model list with the

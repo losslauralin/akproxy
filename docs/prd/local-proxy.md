@@ -107,7 +107,7 @@ Gemini 的浏览器登录是 Antigravity 这条登录，不是单独的 AI Studi
 
 Kimi 有两个浏览器登录：kimi.com 和 kimi.ai。
 
-这 7 个浏览器登录页面只有浏览器登录和账号列表，没有上游 API key 表单。上游 API key 通过独立的「API key」预设页管理（仅限 33 项固定预设端点，见 `api-key-presets.md`），仍没有自由填写自定义 OpenAI URL 的表单页。用户手写在配置文件里的上游 API key 和 OpenAI 兼容项留在文件里，保存其他页面或操作「API key」预设页时均不得修改或删除它们。
+这 7 个浏览器登录页面只有浏览器登录和账号列表，没有上游 API key 表单。上游 API key 通过独立的「API key」预设页管理（34 项固定端点预设 + 1 项由用户填写端点的「OpenAI 兼容」条目，见 `api-key-presets.md`），仍没有独立的自定义 URL 表单页。用户手写在配置文件里的上游 API key 和 OpenAI 兼容项留在文件里，保存其他页面或操作「API key」预设页时均不得修改或删除它们。
 
 ## 写入
 
@@ -133,7 +133,7 @@ Kimi 有两个浏览器登录：kimi.com 和 kimi.ai。
 
 ## 验收
 
-1. 侧边栏依次为「首页」、Codex、Grok、Claude、Gemini、Kimi、Devin、Meta、「API key」。「设置」固定在侧边栏底部。没有 YAML 页，没有自由填写自定义 OpenAI URL 的页面。
+1. 侧边栏依次为「首页」、Codex、Grok、Claude、Gemini、Kimi、Devin、Meta、「API key」。「设置」固定在侧边栏底部。没有 YAML 页；自定义上游只在「API key」页以「OpenAI 兼容」条目填写端点，没有单独的 URL 页面。
 2. 导航栏右侧只有一个按钮。未运行时是「启动」，运行且监听未变时是「停止」，已写入监听与当前绑定不同时是「重启」，下一行写明当前地址和重启后的地址。
 3. 设置里的改动在可以写入时立即写入。没有保存按钮，切换侧边栏不拦截。
 4. 写入客户端密钥、出站代理或路由后，正在运行的服务使用新配置，按钮不变成「重启」。

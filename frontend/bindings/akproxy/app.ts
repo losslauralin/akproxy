@@ -134,9 +134,11 @@ export function PresetModels(presetID: string, variantID: string): $CancellableP
 
 /**
  * ProbePresetModels fetches models online with a key before saving a preset.
+ * baseURL is the endpoint the user typed on an OpenAI-compatible card and is
+ * empty everywhere else.
  */
-export function ProbePresetModels(presetID: string, variantID: string, apiKey: string): $CancellablePromise<string[] | null> {
-    return $Call.ByID(1346114796, presetID, variantID, apiKey);
+export function ProbePresetModels(presetID: string, variantID: string, apiKey: string, baseURL: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1346114796, presetID, variantID, apiKey, baseURL);
 }
 
 /**

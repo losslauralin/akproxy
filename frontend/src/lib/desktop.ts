@@ -33,6 +33,8 @@ export type PresetInfo = {
   partition: "openai-compatibility" | "claude-api-key";
   variants: PresetVariantInfo[];
   extraRoutes: PresetRouteInfo[];
+  /** The user types this preset's endpoint; the page shows an address field. */
+  userUrl: boolean;
 };
 
 export type PresetCard = {
@@ -149,8 +151,13 @@ export const api = {
     ((await app.PresetCards()) ?? []).map(normalizePresetCard),
   presetModels: async (presetId: string, variantId: string): Promise<string[]> =>
     (await app.PresetModels(presetId, variantId)) ?? [],
-  probePresetModels: async (presetId: string, variantId: string, apiKey: string): Promise<string[]> =>
-    (await app.ProbePresetModels(presetId, variantId, apiKey)) ?? [],
+  probePresetModels: async (
+    presetId: string,
+    variantId: string,
+    apiKey: string,
+    baseUrl: string,
+  ): Promise<string[]> =>
+    (await app.ProbePresetModels(presetId, variantId, apiKey, baseUrl)) ?? [],
   savePreset: (card: PresetCard) =>
     app.SavePreset({
       presetId: card.presetId,
@@ -191,6 +198,7 @@ function normalizePresetInfo(item: WirePresetInfo): PresetInfo {
     partition: item.partition === "claude-api-key" ? "claude-api-key" : "openai-compatibility",
     variants: item.variants ?? [],
     extraRoutes: (item.extraRoutes ?? []).map(normalizeExtraRoute),
+    userUrl: item.userUrl === true,
   };
 }
 

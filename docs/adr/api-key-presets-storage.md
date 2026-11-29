@@ -37,7 +37,7 @@
 为保证绝不误改或误删用户手写条目，按分区结构采用两套互补的归属标记：
 
 - **`openai-compatibility` 分区：固定名称前缀**
-  - 仅 `strings.HasPrefix(item.Name, "akproxy-preset:")` 且后缀属于 34 项已知预设 ID 的条目视为本页归属条目。
+  - 仅 `strings.HasPrefix(item.Name, "akproxy-preset:")` 且后缀属于已知预设 ID（当前 35 项，含 `openai-compatible`）的条目视为本页归属条目。
   - 读取本页卡片时只过滤上述条目；写回 `config.yaml` 时保留所有非该前缀的 `openai-compatibility` 条目（包括用户手写项及历史 `kimi` / `kimi-ai` 条目）及其原相对顺序与注释。
   - 若某预设存在区域/套餐变体，切换变体仍更新同一 `akproxy-preset:<id>` 条目的 `base-url`，不改变条目 `name`。
 - **原生分区（如 `claude-api-key`）：`presets.json` 归属索引**

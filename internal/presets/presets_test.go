@@ -7,8 +7,8 @@ import (
 
 func TestRegistryHasEveryPresetInItsDeclaredPartitions(t *testing.T) {
 	all := All()
-	if len(all) != 34 {
-		t.Fatalf("registry has %d presets, want 34", len(all))
+	if len(all) != 35 {
+		t.Fatalf("registry has %d presets, want 35", len(all))
 	}
 	subscriptions, metered := 0, 0
 	seen := map[string]struct{}{}
@@ -33,6 +33,13 @@ func TestRegistryHasEveryPresetInItsDeclaredPartitions(t *testing.T) {
 			t.Fatalf("preset %q has no endpoint", preset.ID)
 		}
 		for _, variant := range preset.Variants {
+			if preset.UserURL {
+				// The user types this preset's endpoint; nothing is fixed here.
+				if variant.BaseURL != "" {
+					t.Fatalf("preset %q takes its endpoint from the user but fixes %q", preset.ID, variant.BaseURL)
+				}
+				continue
+			}
 			if !strings.HasPrefix(variant.BaseURL, "https://") {
 				t.Fatalf("preset %q variant %q endpoint %q is not https", preset.ID, variant.ID, variant.BaseURL)
 			}
@@ -43,8 +50,8 @@ func TestRegistryHasEveryPresetInItsDeclaredPartitions(t *testing.T) {
 			t.Fatalf("preset %q has an unknown partition %q", preset.ID, preset.Partition)
 		}
 	}
-	if subscriptions != 21 || metered != 13 {
-		t.Fatalf("groups are %d subscription and %d metered, want 21 and 13", subscriptions, metered)
+	if subscriptions != 21 || metered != 14 {
+		t.Fatalf("groups are %d subscription and %d metered, want 21 and 14", subscriptions, metered)
 	}
 	if len(claude) != 1 || claude[0] != "anthropic" {
 		t.Fatalf("presets whose primary partition is native are %v, want [anthropic]", claude)
@@ -75,9 +82,10 @@ func TestEveryPresetIDThePRDListsIsRegistered(t *testing.T) {
 		"xiaomi", "baidu-qianfan", "tencent-cloud", "huaweicloud", "volcengine", "longcat",
 		"opencode-go", "clinepass", "command-code", "anthropic", "openai", "google", "deepseek", "xai",
 		"moonshot", "moonshot-cn", "qwen", "qwen-cn", "mistral", "groq", "ollama-cloud", "nous",
+		"openai-compatible",
 	}
-	if len(want) != 34 {
-		t.Fatalf("the test list itself holds %d ids, want 34", len(want))
+	if len(want) != 35 {
+		t.Fatalf("the test list itself holds %d ids, want 35", len(want))
 	}
 	got := map[string]struct{}{}
 	for _, id := range IDs() {

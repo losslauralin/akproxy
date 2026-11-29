@@ -50,6 +50,9 @@ type PresetInfo struct {
 	// ExtraRoutes are the further partitions the preset writes on base URLs
 	// of its own, beside the variants above.
 	ExtraRoutes []PresetRouteInfo `json:"extraRoutes,omitempty"`
+	// UserURL marks the preset whose endpoint the user types: the page shows an
+	// address field instead of the read-only endpoint.
+	UserURL bool `json:"userUrl"`
 }
 
 // PresetRouteInfo is one endpoint a preset writes, with its partition.
@@ -223,6 +226,7 @@ func presetCatalog() []PresetInfo {
 			Partition:   preset.Partition,
 			Variants:    variants,
 			ExtraRoutes: extra,
+			UserURL:     preset.UserURL,
 		})
 	}
 	return out
@@ -416,6 +420,20 @@ func ApplyPresetCard(cfg *config.Config, index *PresetIndex, card PresetCard) er
 	keys, err := presetKeys(card.APIKeys)
 	if err != nil {
 		return err
+	}
+	// A preset whose endpoint the user types takes the address from the card.
+	// Removing the last key skips the check, so a card with a bad address can
+	// always be deleted.
+	if preset.UserURL {
+		if len(keys) > 0 {
+			typed, err := preset.Endpoint(variant, card.BaseURL)
+			if err != nil {
+				return err
+			}
+			variant.BaseURL = typed
+		} else {
+			variant.BaseURL = ""
+		}
 	}
 	models := presets.FilterOnly(card.Models, "")
 	table := presets.MergeModelLines(preset.ID, mergeLineTables(index.ModelLines[preset.ID], card.ModelLines))

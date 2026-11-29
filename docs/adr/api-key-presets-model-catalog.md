@@ -70,7 +70,7 @@ CLIProxyAPI v8 的 `openai-compatibility` 分区要求每个上游条目必须�
 ## 边界与验证
 
 - `go test ./internal/desktop/` 须覆盖：
-  - 内置压缩快照成功解码，且 34 项预设中声明了 `Catalog` 的项目均可解析出预期模型列表（声明 `Models` 的项目优先返回静态列表）。
+  - 内置压缩快照成功解码，且声明了 `Catalog` 的预设均可解析出预期模型列表（声明 `Models` 的项目优先返回静态列表）。第 35 项 `openai-compatible` 不声明 `Catalog`，也不进快照：它的模型清单来自用户手填或在线拉取。
   - `command-code` 的内置线路表解码出 105 个模型，其中 12 个仅服务 `/messages`、93 个服务 chat；分流后两侧模型集合互不重叠。
   - 带 `supported_endpoints` 的刷新响应被完整保存并按线路重新分流；线路表里没有的模型只进主分区。
   - OpenAI 兼容与 Anthropic 原生两种在线刷新协议的模拟上游测试（含 `Authorization` / `x-api-key` 请求头、`Only` 前缀过滤、空结果与 HTTP 错误回退保留原列表）。

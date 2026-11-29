@@ -23,7 +23,7 @@ import XAIMono from "@lobehub/icons/es/XAI/components/Mono";
 import XiaomiMiMoMono from "@lobehub/icons/es/XiaomiMiMo/components/Mono";
 import ZAIMono from "@lobehub/icons/es/ZAI/components/Mono";
 import ZhipuColor from "@lobehub/icons/es/Zhipu/components/Color";
-import { KeyIcon, TerminalWindowIcon } from "@phosphor-icons/react";
+import { KeyIcon, PlugsConnectedIcon, TerminalWindowIcon } from "@phosphor-icons/react";
 import { createElement, type FC } from "react";
 
 export type PresetIconComponent = FC<{ size?: number }>;
@@ -33,6 +33,9 @@ const FallbackPresetIcon: PresetIconComponent = ({ size = 16 }) =>
 
 const CommandCodeIcon: PresetIconComponent = ({ size = 16 }) =>
   createElement(TerminalWindowIcon, { size, weight: "duotone" });
+
+const OpenAICompatibleIcon: PresetIconComponent = ({ size = 16 }) =>
+  createElement(PlugsConnectedIcon, { size, weight: "duotone" });
 
 const presetIcons: Record<string, PresetIconComponent> = {
   "kimi-code": KimiMono,
@@ -56,6 +59,7 @@ const presetIcons: Record<string, PresetIconComponent> = {
   "opencode-go": OpenCodeMono,
   clinepass: ClineMono,
   "command-code": CommandCodeIcon,
+  "openai-compatible": OpenAICompatibleIcon,
   anthropic: AnthropicMono,
   openai: OpenAIMono,
   google: GeminiColor,
@@ -76,13 +80,17 @@ export function presetIcon(presetId: string): PresetIconComponent {
 }
 
 export {
+  baseUrlIssueMessage,
   canRemovePresetModel,
+  checkBaseUrl,
   countModelsByLine,
   filterModelsByLine,
   matchesPresetQuery,
+  normalizeBaseUrl,
   parseManualModelInput,
   presetLineRoutes,
   presetSearchText,
   validateNewApiKey,
+  type BaseUrlIssue,
   type PresetLineRoute,
 } from "@/features/preset-logic";
