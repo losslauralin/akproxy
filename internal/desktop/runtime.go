@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -112,14 +113,26 @@ func (r *Runtime) start() error {
 	if err := CheckRunnable(cfg, r.paths.Auth); err != nil {
 		return err
 	}
+	listen := SavedListen(cfg)
+	if err := probeListenAvailable(listen); err != nil {
+		return r.failStart(err)
+	}
+
 	manager := coreauth.NewManager(r.accountStore(), authSelector(cfg), nil)
+	afterStart := make(chan struct{})
+	var afterStartOnce sync.Once
 	svc, err := cliproxy.NewBuilder().
 		WithConfig(cfg).
 		WithConfigPath(r.paths.Config).
 		WithCoreAuthManager(manager).
+		WithHooks(cliproxy.Hooks{
+			OnAfterStart: func(*cliproxy.Service) {
+				afterStartOnce.Do(func() { close(afterStart) })
+			},
+		}).
 		Build()
 	if err != nil {
-		return fmt.Errorf("服务无法创建: %w", err)
+		return r.failStart(fmt.Errorf("服务无法创建: %w", err))
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -135,21 +148,13 @@ func (r *Runtime) start() error {
 		runErr <- nil
 	}()
 
-	listen := SavedListen(cfg)
-	if err := waitUntilListening(ctx, listen, runErr); err != nil {
+	if err := waitUntilListening(ctx, listen, afterStart, runErr); err != nil {
 		cancel()
 		select {
 		case <-done:
 		case <-time.After(10 * time.Second):
 		}
-		r.mu.Lock()
-		r.running = false
-		r.coreAuth = nil
-		r.runError = err.Error()
-		r.cancel = nil
-		r.mu.Unlock()
-		r.emit("server:status", mustStatus(r))
-		return err
+		return r.failStart(err)
 	}
 
 	r.mu.Lock()
@@ -250,29 +255,91 @@ func (r *Runtime) watchExit(done chan struct{}, runErr chan error) {
 	r.emit("server:status", mustStatus(r))
 }
 
-func waitUntilListening(ctx context.Context, listen Listen, runErr chan error) error {
+func (r *Runtime) failStart(err error) error {
+	r.mu.Lock()
+	r.running = false
+	r.coreAuth = nil
+	r.runError = err.Error()
+	r.cancel = nil
+	r.done = nil
+	r.mu.Unlock()
+	r.emit("server:status", mustStatus(r))
+	return err
+}
+
+func bindAddress(listen Listen) string {
+	host := strings.TrimSpace(listen.Host)
+	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = host[1 : len(host)-1]
+	}
+	return net.JoinHostPort(host, strconv.Itoa(listen.Port))
+}
+
+// probeListenAvailable verifies the configured listen address can be bound by
+// this process before launching the embedded SDK, so an already-occupied port
+// cannot be misread as our own gateway listening.
+func probeListenAvailable(listen Listen) error {
+	ln, err := net.Listen("tcp", bindAddress(listen))
+	if err != nil {
+		return fmt.Errorf("服务启动失败: %w", err)
+	}
+	_ = ln.Close()
+	return nil
+}
+
+func startRunError(runFailure error) error {
+	if runFailure == nil {
+		return fmt.Errorf("服务启动后立即退出")
+	}
+	return fmt.Errorf("服务启动失败: %w", runFailure)
+}
+
+func waitUntilListening(ctx context.Context, listen Listen, afterStart <-chan struct{}, runErr <-chan error) error {
 	address, _ := ClientURL(listen)
 	target := strings.TrimPrefix(strings.TrimPrefix(address, "https://"), "http://")
 	deadline := time.Now().Add(20 * time.Second)
+	if afterStart != nil {
+		timer := time.NewTimer(time.Until(deadline))
+		defer timer.Stop()
+		select {
+		case <-afterStart:
+		case runFailure := <-runErr:
+			return startRunError(runFailure)
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timer.C:
+			return fmt.Errorf("服务启动超时")
+		}
+	}
 	for {
+		select {
+		case runFailure := <-runErr:
+			return startRunError(runFailure)
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
 		dialer := net.Dialer{Timeout: 200 * time.Millisecond}
 		conn, err := dialer.DialContext(ctx, "tcp", target)
 		if err == nil {
 			_ = conn.Close()
-			return nil
-		}
-		select {
-		case runFailure := <-runErr:
-			if runFailure == nil {
-				return fmt.Errorf("服务启动后立即退出")
+			select {
+			case runFailure := <-runErr:
+				return startRunError(runFailure)
+			default:
+				return nil
 			}
-			return fmt.Errorf("服务启动失败: %w", runFailure)
-		default:
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("服务启动超时")
 		}
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case runFailure := <-runErr:
+			return startRunError(runFailure)
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 }
 

@@ -3,6 +3,9 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
+
+	"akproxy/internal/desktop"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -22,6 +25,19 @@ func windowBackground(dark bool) application.RGBA {
 }
 
 func main() {
+	instanceLock, err := desktop.AcquireSingleInstance()
+	if exit, msg := desktop.HandleSingleInstanceError(err); exit {
+		if msg != "" {
+			log.Print(msg)
+		}
+		os.Exit(0)
+	} else if msg != "" {
+		log.Print(msg)
+	}
+	if instanceLock != nil {
+		defer func() { _ = instanceLock.Close() }()
+	}
+
 	service := NewApp()
 	app := application.New(application.Options{
 		Name:     "akproxy",
@@ -29,6 +45,11 @@ func main() {
 		Assets:   application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Mac:      application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
+	if instanceLock != nil {
+		app.OnShutdown(func() {
+			_ = instanceLock.Close()
+		})
+	}
 	if err := configureUpdates(app); err != nil {
 		log.Fatal(err)
 	}
@@ -58,6 +79,11 @@ func main() {
 		window.SetBackgroundColour(windowBackground(darkForTheme(scheduler.Status().Prefs.Theme, app.Env.IsDarkMode())))
 	})
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(_ *application.ApplicationEvent) {
+		if instanceLock != nil {
+			instanceLock.OnActivate(func() {
+				showMainWindow(window)
+			})
+		}
 		// The Dock caches bundle icons aggressively; set the icon at runtime so a
 		// new build shows up without flushing the icon cache.
 		icon := appIcon
