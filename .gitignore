@@ -7,3 +7,10 @@ animation-plans/
 
 # Local Netlify folder
 .netlify
+
+# Nix / devenv / direnv runtime artifacts
+.direnv/
+.devenv/
+.devenv.flake.nix
+result
+result-*

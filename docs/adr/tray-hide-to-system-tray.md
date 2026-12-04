@@ -33,7 +33,7 @@ Wails v3.0.0-beta.24 在 Linux 上自带系统托盘实现（`pkg/application/sy
 - 自己引 `fyne.io/systray` 或手写 SNI：beta.24 已经带 Linux 实现，不重复实现。
 - 依赖变化：`github.com/godbus/dbus/v5` 从 indirect 变成 direct（版本仍是 v5.2.2）。它本来就被 Wails 的 Linux 托盘实现链接进二进制，没有新增模块，也没有新增系统库。
 - Wayland 与 X11 没有区别：托盘走 D-Bus，与显示服务器无关；也没有 XEmbed/legacy tray 回退。
-- 构建所需的系统库不变：`gtk4`、`webkitgtk_6_0`（`build/linux-devshell.nix`）。托盘不需要额外的 AppIndicator 或 libdbusmenu 库。
+- 构建所需的系统库不变：`gtk4`、`webkitgtk_6_0`（`nix/devshell.nix`、`nix/package.nix`）。托盘不需要额外的 AppIndicator 或 libdbusmenu 库。
 
 ## 失败边界
 

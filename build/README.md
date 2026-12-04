@@ -21,3 +21,5 @@
 `wails3 task build` 调用 `scripts/package-app.sh` 组装 macOS bundle；`wails3 task package` 再用 `scripts/package-dmg.sh` 生成 DMG。源码中的 plist 不再是 v2 模板，不能通过删除来重置。
 
 正式发布由 `scripts/release-macos.sh` 生成 macOS 通用、签名并公证的更新 ZIP；Windows/Linux 发布压缩后的可执行文件，不生成原有 NSIS 安装器。详见 [发布指南](../docs/releasing.md)。
+
+Linux Nix 开发环境与源码打包已迁至仓库根目录的 `flake.nix`、`nix/devshell.nix` 与 `nix/package.nix`（取代原有的 `build/linux-devshell.nix`）：可用 `direnv exec . ...` 或 `nix develop --no-pure-eval . -c ...` 进入开发环境，用 `nix build .#akproxy` 构建产物。macOS 不走 Nix，继续使用 Apple clang（见 `AGENTS.md`）。详见 [docs/adr/devenv-flake-parts.md](../docs/adr/devenv-flake-parts.md)。

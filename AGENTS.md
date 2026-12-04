@@ -34,8 +34,10 @@ Before any commit, review staged, unstaged, and untracked changes against `docs/
 - `go test ./internal/desktop/` — run config and listen-button tests.
 - `pnpm --dir frontend run build` — typecheck and build the renderer.
 - `pnpm --dir landing run dev` / `pnpm --dir landing run build` — preview or build the Astro landing site into `landing/dist/`.
+- `nix develop --no-pure-eval . -c <cmd>` (or `direnv exec . <cmd>` after `direnv allow`) — run commands in the Linux devenv shell (`flake.nix` + `nix/devshell.nix`).
+- `nix build .#akproxy` (or `nix build .`) — build the Linux desktop app and `akproxy-cli` from repository source (`nix/package.nix`).
 
-Wails Go module and CLI are pinned to `v3.0.0-beta.24`; the frontend runtime is `3.0.0-beta.24`. Install the CLI with `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.24`. On this Mac use Apple's compiler (`CC=/usr/bin/clang`, `CXX=/usr/bin/clang++`) so Go can find SDK headers.
+Wails Go module and CLI are pinned to `v3.0.0-beta.24`; the frontend runtime is `3.0.0-beta.24`. Install the CLI with `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.24`. On macOS, do not use Nix — use Apple's compiler (`CC=/usr/bin/clang`, `CXX=/usr/bin/clang++`) so Go can find SDK headers. Linux Nix development and packaging use root `flake.nix` (see `docs/adr/devenv-flake-parts.md`).
 
 Frontend install and scripts use pnpm. `Taskfile.yml` and `build/config.yml` define build and development commands. Generate TypeScript bindings with `wails3 task bindings`. Product behavior is specified in `docs/prd/local-proxy.md`.
 
