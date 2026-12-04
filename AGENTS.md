@@ -34,10 +34,11 @@ Before any commit, review staged, unstaged, and untracked changes against `docs/
 - `go test ./internal/desktop/` — run config and listen-button tests.
 - `pnpm --dir frontend run build` — typecheck and build the renderer.
 - `pnpm --dir landing run dev` / `pnpm --dir landing run build` — preview or build the Astro landing site into `landing/dist/`.
-- `nix develop --no-pure-eval . -c <cmd>` (or `direnv exec . <cmd>` after `direnv allow`) — run commands in the Linux devenv shell (`flake.nix` + `nix/devshell.nix`).
+- `devenv shell -- <cmd>` (or `direnv exec . <cmd>` after `direnv allow`) — run commands in the Linux development environment (`devenv.nix` + `devenv.lock`). `nix develop` no longer exists: `flake.nix` exports only packages and an overlay.
+- `devenv update selfflake` — re-pin the development environment's nixpkgs after `nix flake update`. `devenv.yaml` follows `selfflake/nixpkgs`, so this is the one manual step that keeps `devenv.lock` on the same rev as `flake.lock`.
 - `nix build .#akproxy` (or `nix build .`) — build the Linux desktop app and `akproxy-cli` from repository source (`nix/package.nix`).
 
-Wails Go module and CLI are pinned to `v3.0.0-beta.24`; the frontend runtime is `3.0.0-beta.24`. Install the CLI with `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.24`. On macOS, do not use Nix — use Apple's compiler (`CC=/usr/bin/clang`, `CXX=/usr/bin/clang++`) so Go can find SDK headers. Linux Nix development and packaging use root `flake.nix` (see `docs/adr/devenv-flake-parts.md`).
+Wails Go module and CLI are pinned to `v3.0.0-beta.24`; the frontend runtime is `3.0.0-beta.24`. Install the CLI with `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.24`. On macOS, do not use Nix — use Apple's compiler (`CC=/usr/bin/clang`, `CXX=/usr/bin/clang++`) so Go can find SDK headers. Linux Nix development is root `devenv.nix`; packaging is root `flake.nix` (see `docs/adr/devenv-flake-parts.md`).
 
 Frontend install and scripts use pnpm. `Taskfile.yml` and `build/config.yml` define build and development commands. Generate TypeScript bindings with `wails3 task bindings`. Product behavior is specified in `docs/prd/local-proxy.md`.
 

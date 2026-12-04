@@ -100,7 +100,7 @@ Out of scope until explicitly specified: anything not yet accepted in a PRD.
 - Commit attempts should re-check the working tree against this specification and relevant PRDs/ADRs before landing.
 - 配置与账号的事实来源、进程内 SDK，以及监听重启和热重载的分界，分别见 `docs/adr/config-file-source-of-truth.md`、`docs/adr/embed-go-sdk.md` 和 `docs/adr/listen-restart.md`。API key 预设上游的分区归属隔离与内置模型目录策略见 `docs/adr/api-key-presets-storage.md` 和 `docs/adr/api-key-presets-model-catalog.md`；用户填写端点的唯一预设见 `docs/adr/openai-compatible-preset.md`。
 - 窗口渲染使用 React 和 coss ui，见 `docs/adr/coss-renderer.md`。首页命令高亮见 `docs/adr/home-command-highlight.md`。已有凭据但未运行时的首页空状态见 `docs/adr/home-stopped-empty.md`。
-- Linux 的 Nix 开发环境与标准 flake 产物由仓库根 `flake.nix`（devenv + flake-parts）提供，macOS 构建继续使用 Apple clang，不纳入 Nix；详见 `docs/adr/devenv-flake-parts.md`。
+- Linux 的 Nix 打包与开发环境分开：仓库根 `flake.nix` 只输出 `packages` 与 `overlays.default`，开发环境由仓库根 `devenv.nix`、`devenv.yaml` 与 `devenv.lock` 提供，入口是 `devenv shell` 或 direnv；macOS 构建继续使用 Apple clang，不纳入 Nix；详见 `docs/adr/devenv-flake-parts.md`。
 
 ## Current implementation status
 
